@@ -1,0 +1,148 @@
+# Windows 11 bootstraps
+
+Repositorio publico com dois bootstraps interativos e retomaveis para Windows 11:
+
+| Perfil | Aplicativos e configuracoes |
+| --- | --- |
+| `personal/` | PowerShell 7, Bitwarden, Firefox, Google Drive, Discord, Notion, Steam, Playnite com restore, VS Code, Windows Terminal/Dracula, MSI Afterburner, NVIDIA e Arch/WSL2 completo |
+| `work/` | PowerShell 7, Bitwarden, Firefox, Notion, VS Code, Windows Terminal/Dracula e Arch/WSL2 completo |
+
+Os dois scripts param nos pontos que exigem intervencao humana, como login, Windows Hello, SSH Agent, reinicializacao e confirmacao do debloat. O progresso e salvo localmente, portanto uma reinicializacao nao obriga a recomecar.
+
+## Estrutura
+
+```text
+windows-bootstrap/
+|-- README.md
+|-- .gitignore
+|-- personal/
+|   |-- bootstrap.ps1
+|   |-- config.example.psd1
+|   `-- scripts/wsl-bootstrap.sh
+`-- work/
+    |-- bootstrap.ps1
+    |-- config.example.psd1
+    `-- scripts/wsl-bootstrap.sh
+```
+
+Cada perfil e autocontido. Execute o `bootstrap.ps1` de dentro da pasta correspondente para que o estado e a configuracao local fiquem separados.
+
+## Preparacao comum
+
+1. Termine o Windows Update e reinicie o computador.
+2. Baixe o ZIP deste repositorio ou clone-o.
+3. Escolha `personal/` ou `work/`.
+4. Opcionalmente, copie `config.example.psd1` para `config.local.psd1` e altere somente valores publicos, como nome do usuario WSL e URL dos dotfiles.
+5. Abra o **PowerShell como Administrador** na pasta escolhida.
+
+O perfil de trabalho tambem pede confirmacao de que a politica da empresa permite instalar aplicativos, habilitar WSL2 e alterar o servico SSH Agent.
+
+## Executar o bootstrap pessoal
+
+```powershell
+cd .\personal
+Set-ExecutionPolicy -Scope Process Bypass
+.\bootstrap.ps1
+```
+
+Ordem geral:
+
+1. Validacao do Windows 11, confirmacao do debloat, WinGet e PowerShell 7.
+2. Bitwarden primeiro, com login, Windows Hello e SSH Agent.
+3. Firefox, Google Drive, Discord, Notion, Steam, Playnite, VS Code, Windows Terminal e Afterburner.
+4. Restore do backup `.zip` do Playnite sincronizado pelo Google Drive.
+5. NVIDIA App e Game Ready Driver como etapa manual pelo site oficial.
+6. Arch no WSL2, usuario, locale, yay, Zsh, dotfiles e Stow.
+7. Bridge do SSH Agent do Bitwarden, assinatura Git, Dracula e verificacoes finais.
+
+## Executar o bootstrap de trabalho
+
+```powershell
+cd .\work
+Set-ExecutionPolicy -Scope Process Bypass
+.\bootstrap.ps1
+```
+
+O fluxo e semelhante ao pessoal, mas nao instala jogos, launchers, Google Drive, Playnite, NVIDIA, Afterburner ou ferramentas de overlay. O ambiente WSL mantem Zsh/Powerlevel10k, autosuggestions, syntax highlighting, asdf, gitflow, dotfiles, Stow e o bridge SSH do Bitwarden.
+
+Antes do debloat em um notebook corporativo, obtenha autorizacao explicita. O script apenas pede confirmacao: ele nao baixa nem executa nenhuma ferramenta de debloat.
+
+## Retomar ou executar uma fase
+
+Cada pasta cria seu proprio `.bootstrap-state.json`. Esse arquivo e ignorado pelo Git e registra somente etapas concluidas e o nome do usuario WSL; ele nao armazena senhas ou chaves.
+
+Retomar:
+
+```powershell
+.\bootstrap.ps1
+```
+
+Zerar apenas o checklist, sem desinstalar programas:
+
+```powershell
+.\bootstrap.ps1 -ResetState
+```
+
+Executar uma fase especifica:
+
+```powershell
+.\bootstrap.ps1 -Stage Preflight
+.\bootstrap.ps1 -Stage Apps
+.\bootstrap.ps1 -Stage WSL
+.\bootstrap.ps1 -Stage Final
+```
+
+## Configuracao local
+
+O arquivo `config.example.psd1` pode permanecer publico. Para personalizar uma maquina sem publicar os valores:
+
+```powershell
+Copy-Item .\config.example.psd1 .\config.local.psd1
+notepad .\config.local.psd1
+```
+
+`config.local.psd1` e ignorado pelo Git. Mesmo assim, nao coloque nele senhas, tokens ou chaves privadas. Senhas Linux sao solicitadas diretamente pelo `passwd`, e a chave publica de assinatura e solicitada durante a execucao.
+
+## WSL, dotfiles e SSH Agent
+
+Os dois perfis usam a imagem oficial `archlinux`, configuram `en_US.UTF-8` e `pt_BR.UTF-8`, criam o usuario, instalam yay e aplicam os pacotes Stow `zsh`, `p10k`, `git` e `ssh`.
+
+O `yay` sempre roda como usuario comum. A configuracao padrao libera sem senha somente `/usr/bin/pacman`, e nunca `NOPASSWD: ALL`. Isso pode ser desativado em `config.local.psd1`:
+
+```powershell
+PasswordlessPacman = $false
+```
+
+O bridge entre o Bitwarden no Windows e o WSL usa `albertony.npiperelay`, `socat` e um unico servico de usuario do systemd. O socket Linux fica em `~/.ssh/agent.sock`.
+
+## Dracula e Powerlevel10k
+
+O script faz backup do `settings.json` do Windows Terminal e aplica Dracula somente ao perfil Arch. A fonte instalada dentro do WSL nao e registrada automaticamente no Windows. Se os icones do Powerlevel10k ficarem quebrados, instale `MesloLGS NF` no Windows e selecione-a no perfil Arch.
+
+## Seguranca para repositorio publico
+
+- `.bootstrap-state.json`, `config.local.psd1` e logs sao ignorados pelo Git.
+- Nao ha senhas, tokens, chaves privadas ou chaves publicas pessoais nos arquivos versionados.
+- Os aplicativos automaticos usam IDs exatos do catalogo WinGet.
+- Bitwarden deve ser o build desktop standalone; o build da Microsoft Store nao oferece Windows Hello.
+- O restore do Playnite mostra o backup encontrado e exige confirmacao antes de alterar os dados.
+- O driver NVIDIA permanece manual, pois nao existe pacote oficial do Game Ready Driver no catalogo comunitario do WinGet.
+- O Win-Debloat-Tools foi arquivado em outubro de 2025. Revise os riscos e cada tweak antes de usa-lo.
+
+Antes de publicar, confira o que sera enviado:
+
+```powershell
+git status
+git diff --cached
+```
+
+## Referencias oficiais
+
+- [Instalar WSL](https://learn.microsoft.com/windows/wsl/install)
+- [Arch Linux oficial no WSL](https://wiki.archlinux.org/title/Install_Arch_Linux_on_WSL)
+- [WinGet install](https://learn.microsoft.com/windows/package-manager/winget/install)
+- [Bitwarden: Windows Hello](https://bitwarden.com/help/biometrics/)
+- [Bitwarden SSH Agent](https://bitwarden.com/help/ssh-agent/)
+- [Backup e restore do Playnite](https://api.playnite.link/docs/manual/library/backup.html)
+- [NVIDIA App](https://www.nvidia.com/software/nvidia-app/)
+- [Win-Debloat-Tools arquivado](https://github.com/LeDragoX/Win-Debloat-Tools)

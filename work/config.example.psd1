@@ -1,0 +1,32 @@
+# Configuracao publica de exemplo do perfil de trabalho.
+@{
+    # Copie para config.local.psd1. Nao coloque senhas, tokens ou chaves privadas aqui.
+    Wsl = @{
+        Distribution = 'archlinux'
+        Username = ''
+        Locale = 'en_US.UTF-8'
+        ExtraLocale = 'pt_BR.UTF-8'
+        DotfilesRepository = 'https://github.com/guilhermehpmoraes/dotfiles.git'
+        StowPackages = @('zsh', 'p10k', 'git', 'ssh')
+        EnvironmentPackages = @(
+            'zsh-theme-powerlevel10k-git'
+            'zsh-autosuggestions'
+            'zsh-syntax-highlighting'
+            'ttf-meslo-nerd-font-powerlevel10k'
+            'asdf-vm'
+            'gitflow-cjs'
+        )
+        # O yay continua rodando como usuario comum; apenas pacman recebe esta excecao.
+        PasswordlessPacman = $true
+        ConfigureBitwardenSshBridge = $true
+        PromptForRootPassword = $true
+    }
+
+    Apps = @(
+        @{ Name = 'Bitwarden';        Id = 'Bitwarden.Bitwarden';        Login = $true  }
+        @{ Name = 'Firefox';          Id = 'Mozilla.Firefox';            Login = $true  }
+        @{ Name = 'Notion';           Id = 'Notion.Notion';              Login = $true  }
+        @{ Name = 'VS Code';          Id = 'Microsoft.VisualStudioCode'; Login = $false }
+        @{ Name = 'Windows Terminal'; Id = 'Microsoft.WindowsTerminal';  Login = $false }
+    )
+}
