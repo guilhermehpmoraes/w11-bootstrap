@@ -36,7 +36,7 @@
         @{ Name = 'Notion';           Id = 'Notion.Notion';              Login = $true  }
         @{ Name = 'Steam';            Id = 'Valve.Steam';                Login = $true  }
         @{ Name = 'Playnite';         Id = 'Playnite.Playnite';          Login = $false }
-        @{ Name = 'VS Code';          Id = 'Microsoft.VisualStudioCode'; Login = $false }
+        @{ Name = 'VS Code';          Id = 'Microsoft.VisualStudioCode'; Login = $true }
         @{ Name = 'Windows Terminal'; Id = 'Microsoft.WindowsTerminal';  Login = $false }
         @{ Name = 'MSI Afterburner';  Id = 'Guru3D.Afterburner';         Login = $false }
     )
