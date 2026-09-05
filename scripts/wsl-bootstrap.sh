@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bootstrap WSL do perfil pessoal.
+# Bootstrap WSL compartilhado pelos perfis pessoal e de trabalho.
 set -Eeuo pipefail
 
 log()  { printf '\n==> %s\n' "$*"; }
@@ -54,7 +54,6 @@ root_phase() {
   valid_user "$username"
   valid_locale "$locale_main"
   valid_locale "$locale_extra"
-
   [[ "$(id -u)" -eq 0 ]] || die "A fase root precisa ser executada como root."
 
   log "Atualizando o Arch e instalando pacotes essenciais"
@@ -76,14 +75,12 @@ root_phase() {
 
   printf '%%wheel ALL=(ALL:ALL) ALL\n' > /etc/sudoers.d/10-wheel
   chmod 0440 /etc/sudoers.d/10-wheel
-
   if [[ "$passwordless_pacman" == "true" ]]; then
     printf '%s ALL=(ALL:ALL) NOPASSWD: /usr/bin/pacman\n' "$username" > /etc/sudoers.d/20-package-manager
     chmod 0440 /etc/sudoers.d/20-package-manager
   else
     rm -f -- /etc/sudoers.d/20-package-manager
   fi
-
   visudo -cf /etc/sudoers >/dev/null
 
   touch /etc/wsl.conf
@@ -104,7 +101,6 @@ user_phase() {
   local -a stow_packages=() environment_packages=() failed_packages=()
   IFS=',' read -r -a stow_packages <<< "$stow_csv"
   IFS=',' read -r -a environment_packages <<< "$packages_csv"
-
   [[ "$(id -u)" -ne 0 ]] || die "A fase de usuario nao deve ser executada como root."
   export SSH_AUTH_SOCK="$HOME/.ssh/agent.sock"
 
@@ -129,9 +125,8 @@ user_phase() {
       failed_packages+=("$package")
     fi
   done
-
   if ((${#failed_packages[@]})); then
-    warn "Alguns pacotes opcionais falharam: ${failed_packages[*]}. O restante do setup continuara."
+    warn "Pacotes opcionais que falharam: ${failed_packages[*]}. O restante continuara."
   fi
 
   log "Aplicando dotfiles"
@@ -174,10 +169,92 @@ user_phase() {
     [[ -d "$package" ]] || die "O pacote Stow '$package' nao existe em $HOME/dotfiles."
     stow --restow "$package"
   done
-
   mkdir -p "$HOME/.ssh"
   chmod 0700 "$HOME/.ssh"
   [[ ! -e "$HOME/.ssh/config" ]] || chmod 0600 "$HOME/.ssh/config"
+}
+
+backup_gitconfig() {
+  local backup_dir="$HOME/.bootstrap-backup/$(date +%Y%m%d-%H%M%S)-git-identity-$$"
+  mkdir -p "$backup_dir"
+  if [[ -L "$HOME/.gitconfig" ]]; then
+    if [[ -e "$HOME/.gitconfig" ]]; then
+      cp --dereference -- "$HOME/.gitconfig" "$backup_dir/.gitconfig"
+    else
+      readlink "$HOME/.gitconfig" > "$backup_dir/.gitconfig.symlink-target"
+    fi
+    rm -- "$HOME/.gitconfig"
+  else
+    mv -- "$HOME/.gitconfig" "$backup_dir/.gitconfig"
+  fi
+  log "Backup do .gitconfig anterior salvo em $backup_dir"
+}
+
+git_identity_phase() {
+  local mode="$1" git_name="${2:-}" git_email="${3:-}"
+  local dotfile_gitconfig="$HOME/dotfiles/git/.gitconfig"
+  [[ "$(id -u)" -ne 0 ]] || die "A identidade Git deve ser configurada como usuario comum."
+  [[ -f "$dotfile_gitconfig" ]] || die "O .gitconfig dos dotfiles nao existe em $dotfile_gitconfig."
+
+  case "$mode" in
+    dotfiles)
+      if [[ -L "$HOME/.gitconfig" ]] && \
+         [[ "$(readlink -f "$HOME/.gitconfig")" == "$(readlink -f "$dotfile_gitconfig")" ]]; then
+        log "O .gitconfig ja aponta para os dotfiles pessoais"
+      else
+        if [[ -e "$HOME/.gitconfig" || -L "$HOME/.gitconfig" ]]; then
+          backup_gitconfig
+        fi
+        (
+          cd "$HOME/dotfiles"
+          stow --restow git
+        )
+      fi
+      ;;
+    work)
+      [[ -n "$git_name" && "$git_name" != *$'\n'* && "$git_name" != *$'\r'* ]] || die "Nome Git de trabalho invalido."
+      [[ "$git_email" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || die "E-mail Git de trabalho invalido."
+
+      local managed="false"
+      if [[ -f "$HOME/.gitconfig" && ! -L "$HOME/.gitconfig" ]] && \
+         [[ "$(git config --file "$HOME/.gitconfig" --get bootstrap.workIdentity 2>/dev/null || true)" == "true" ]]; then
+        managed="true"
+      fi
+      if [[ "$managed" != "true" && ( -e "$HOME/.gitconfig" || -L "$HOME/.gitconfig" ) ]]; then
+        backup_gitconfig
+      fi
+
+      touch "$HOME/.gitconfig"
+      chmod 0600 "$HOME/.gitconfig"
+      git config --file "$HOME/.gitconfig" --replace-all include.path "$dotfile_gitconfig"
+      git config --file "$HOME/.gitconfig" --replace-all bootstrap.workIdentity true
+      git config --file "$HOME/.gitconfig" --replace-all user.name "$git_name"
+      git config --file "$HOME/.gitconfig" --replace-all user.email "$git_email"
+      if [[ "$managed" != "true" ]]; then
+        # Nao herdar acidentalmente a chave pessoal antes da etapa de assinatura corporativa.
+        git config --file "$HOME/.gitconfig" --replace-all user.signingkey ''
+        git config --file "$HOME/.gitconfig" --replace-all commit.gpgsign false
+      fi
+      log "Identidade Git de trabalho aplicada apenas em $HOME/.gitconfig"
+      ;;
+    *)
+      die "Modo de identidade Git invalido: $mode"
+      ;;
+  esac
+}
+
+git_work_signing_phase() {
+  local public_key="$1"
+  [[ "$(id -u)" -ne 0 ]] || die "A assinatura Git deve ser configurada como usuario comum."
+  [[ "$public_key" =~ ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-[^[:space:]]+)[[:space:]]+[A-Za-z0-9+/=]+([[:space:]].*)?$ ]] || \
+    die "Chave publica de assinatura invalida."
+  [[ -f "$HOME/.gitconfig" && ! -L "$HOME/.gitconfig" ]] || die "O .gitconfig local de trabalho nao foi encontrado."
+  [[ "$(git config --file "$HOME/.gitconfig" --get bootstrap.workIdentity 2>/dev/null || true)" == "true" ]] || \
+    die "O .gitconfig atual nao e a excecao local gerenciada pelo bootstrap."
+
+  git config --file "$HOME/.gitconfig" --replace-all gpg.format ssh
+  git config --file "$HOME/.gitconfig" --replace-all user.signingkey "$public_key"
+  git config --file "$HOME/.gitconfig" --replace-all commit.gpgsign true
 }
 
 bridge_phase() {
@@ -190,7 +267,6 @@ bridge_phase() {
 
   printf -v escaped_npiperelay '%q' "$npiperelay"
   log "Criando bridge Bitwarden SSH Agent como servico systemd"
-
   {
     printf '%s\n' '#!/usr/bin/env bash' 'set -Eeuo pipefail'
     printf 'NPIPERELAY=%s\n' "$escaped_npiperelay"
@@ -224,8 +300,9 @@ bridge_phase() {
   } > /etc/systemd/user/bitwarden-ssh-agent.service
 
   install -d -m 0700 -o "$username" -g "$username" "/home/$username/.ssh"
-
   touch /etc/zsh/zshenv
+  # Remove os marcadores usados pelas duas estruturas antigas antes de gravar o bloco unico.
+  sed -i '/^# BEGIN windows-work-bootstrap Bitwarden SSH$/,/^# END windows-work-bootstrap Bitwarden SSH$/d' /etc/zsh/zshenv
   sed -i '/^# BEGIN windows-bootstrap Bitwarden SSH$/,/^# END windows-bootstrap Bitwarden SSH$/d' /etc/zsh/zshenv
   {
     printf '\n%s\n' '# BEGIN windows-bootstrap Bitwarden SSH'
@@ -254,12 +331,22 @@ case "${1:-}" in
     [[ $# -eq 3 ]] || die "Uso: user DOTFILES_URL STOW_CSV PACKAGES_CSV"
     user_phase "$@"
     ;;
+  git-identity)
+    shift
+    [[ $# -ge 1 && $# -le 3 ]] || die "Uso: git-identity MODE [NAME EMAIL]"
+    git_identity_phase "$@"
+    ;;
+  git-work-signing)
+    shift
+    [[ $# -eq 1 ]] || die "Uso: git-work-signing PUBLIC_KEY"
+    git_work_signing_phase "$@"
+    ;;
   bridge)
     shift
     [[ $# -eq 2 ]] || die "Uso: bridge USER NPIPERELAY_WSL_PATH"
     bridge_phase "$@"
     ;;
   *)
-    die "Fase desconhecida. Use root, user ou bridge."
+    die "Fase desconhecida. Use root, user, git-identity, git-work-signing ou bridge."
     ;;
 esac

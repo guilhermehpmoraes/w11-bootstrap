@@ -1,11 +1,11 @@
-# Perfil pessoal.
+# Bootstrap unificado para os perfis pessoal e de trabalho.
 [CmdletBinding()]
 param(
     [ValidateSet('All', 'Preflight', 'Apps', 'WSL', 'Final')]
     [string] $Stage = 'All',
-
+    [ValidateSet('Personal', 'Work')]
+    [string] $Profile = '',
     [string] $ConfigPath = '',
-
     [switch] $ResetState
 )
 
@@ -13,18 +13,28 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $ScriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$StatePath = Join-Path $ScriptRoot '.bootstrap-state.json'
 $WslScriptPath = Join-Path $ScriptRoot 'scripts\wsl-bootstrap.sh'
+$ProfileSelectionPath = Join-Path $ScriptRoot '.bootstrap-profile'
 
 function Write-Title([string] $Text) {
     Write-Host "`n============================================================" -ForegroundColor DarkCyan
     Write-Host " $Text" -ForegroundColor Cyan
     Write-Host "============================================================" -ForegroundColor DarkCyan
 }
-
 function Write-Info([string] $Text) { Write-Host "[INFO] $Text" -ForegroundColor Cyan }
 function Write-Ok([string] $Text)   { Write-Host "[ OK ] $Text" -ForegroundColor Green }
 function Write-Warn([string] $Text) { Write-Host "[WARN] $Text" -ForegroundColor Yellow }
+
+function Read-Choice {
+    param([string] $Prompt, [System.Collections.IDictionary] $Choices)
+    while ($true) {
+        Write-Host ''
+        foreach ($entry in $Choices.GetEnumerator()) { Write-Host "  [$($entry.Key)] $($entry.Value)" }
+        $answer = (Read-Host $Prompt).Trim().ToUpperInvariant()
+        if ($Choices.Contains($answer)) { return $answer }
+        Write-Warn 'Opcao invalida.'
+    }
+}
 
 function Test-Administrator {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -33,33 +43,97 @@ function Test-Administrator {
 }
 
 if (-not (Test-Administrator)) {
-    Write-Host 'Este script precisa de um PowerShell aberto como Administrador.' -ForegroundColor Yellow
-    Write-Host 'Clique com o botao direito no PowerShell, escolha "Executar como administrador" e rode novamente.'
+    Write-Host 'Abra o PowerShell como Administrador e execute o script novamente.' -ForegroundColor Yellow
     exit 1
 }
 
+function Save-ProfileSelection([string] $SelectedProfile) {
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    [IO.File]::WriteAllText($ProfileSelectionPath, $SelectedProfile, $utf8)
+}
+
+function Select-BootstrapProfile([string] $RequestedProfile) {
+    if (-not [string]::IsNullOrWhiteSpace($RequestedProfile)) {
+        Save-ProfileSelection $RequestedProfile
+        return $RequestedProfile
+    }
+
+    $savedProfile = ''
+    if (Test-Path -LiteralPath $ProfileSelectionPath) {
+        $savedProfile = (Get-Content -LiteralPath $ProfileSelectionPath -Raw).Trim()
+    }
+
+    if ($savedProfile -in @('Personal', 'Work')) {
+        $savedLabel = if ($savedProfile -eq 'Personal') { 'Pessoal' } else { 'Trabalho' }
+        Write-Title "Perfil salvo: $savedLabel"
+        $savedChoice = Read-Choice 'Como deseja continuar?' ([ordered]@{
+            C = "Continuar com o perfil $savedLabel"
+            T = 'Trocar de perfil'
+            S = 'Sair'
+        })
+        if ($savedChoice -eq 'C') { return $savedProfile }
+        if ($savedChoice -eq 'S') { exit 0 }
+    }
+
+    Write-Title 'Escolha o perfil deste computador'
+    $choice = Read-Choice 'Qual bootstrap deseja executar?' ([ordered]@{
+        P = 'Pessoal: jogos, Google Drive, Playnite, NVIDIA e ferramentas pessoais'
+        W = 'Trabalho: conjunto enxuto e opcao de identidade Git corporativa'
+        S = 'Sair'
+    })
+    if ($choice -eq 'S') { exit 0 }
+
+    $selected = if ($choice -eq 'P') { 'Personal' } else { 'Work' }
+    Save-ProfileSelection $selected
+    return $selected
+}
+
+$Profile = Select-BootstrapProfile $Profile
+$IsPersonal = $Profile -eq 'Personal'
+$IsWork = $Profile -eq 'Work'
+$ProfileSlug = $Profile.ToLowerInvariant()
+$ProfileLabel = if ($IsPersonal) { 'Pessoal' } else { 'Trabalho' }
+$StatePath = Join-Path $ScriptRoot ".bootstrap-state.$ProfileSlug.json"
+$LegacyDirectory = Join-Path $ScriptRoot $ProfileSlug
+$LegacyStatePath = Join-Path $LegacyDirectory '.bootstrap-state.json'
+
 if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
     $localConfig = Join-Path $ScriptRoot 'config.local.psd1'
+    $legacyConfig = Join-Path $LegacyDirectory 'config.local.psd1'
     $ConfigPath = if (Test-Path -LiteralPath $localConfig) {
         $localConfig
+    } elseif (Test-Path -LiteralPath $legacyConfig) {
+        Write-Warn "Usando a configuracao local legada: $legacyConfig"
+        $legacyConfig
     } else {
         Join-Path $ScriptRoot 'config.example.psd1'
     }
 }
-
 $ConfigPath = (Resolve-Path -LiteralPath $ConfigPath).Path
-$Config = Import-PowerShellDataFile -LiteralPath $ConfigPath
-
-function New-EmptyState {
-    return @{
-        Completed = @()
-        Data = @{}
+$ImportedConfig = Import-PowerShellDataFile -LiteralPath $ConfigPath
+if ($ImportedConfig.ContainsKey('Profiles')) {
+    if (-not $ImportedConfig.Profiles.ContainsKey($Profile)) {
+        throw "O arquivo de configuracao nao possui o perfil '$Profile'."
     }
+    $Config = $ImportedConfig.Profiles[$Profile]
+} else {
+    # Compatibilidade com config.local.psd1 das antigas pastas personal/ e work/.
+    $Config = $ImportedConfig
 }
+
+function Test-ProfileFeature([string] $Name) {
+    if ($Config.ContainsKey('Features') -and $Config.Features.ContainsKey($Name)) {
+        return [bool]$Config.Features[$Name]
+    }
+    $personalDefaults = @('PlayniteRestore', 'NvidiaGameReady')
+    $workDefaults = @('WorkPolicy', 'WorkGitIdentity')
+    return ($IsPersonal -and $Name -in $personalDefaults) -or ($IsWork -and $Name -in $workDefaults)
+}
+
+function New-EmptyState { return @{ Completed = @(); Data = @{} } }
 
 function Read-State {
     if (-not (Test-Path -LiteralPath $StatePath)) { return New-EmptyState }
-
     try {
         $raw = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json
         $result = New-EmptyState
@@ -71,7 +145,23 @@ function Read-State {
         }
         return $result
     } catch {
-        throw "O estado local esta corrompido. Rode com -ResetState. Detalhe: $($_.Exception.Message)"
+        throw "Estado local corrompido. Rode com -ResetState. Detalhe: $($_.Exception.Message)"
+    }
+}
+
+function Add-StateAliases {
+    param([hashtable] $CurrentState)
+    $aliases = @{
+        'preflight.debloat-confirmed' = 'preflight.debloat'
+        'wsl.install-arch' = 'wsl.install'
+        'wsl.bitwarden-bridge' = 'wsl.bitwarden'
+        'final.terminal-dracula' = 'final.dracula'
+    }
+    foreach ($oldId in $aliases.Keys) {
+        $newId = $aliases[$oldId]
+        if ($CurrentState.Completed -contains $oldId -and $CurrentState.Completed -notcontains $newId) {
+            $CurrentState.Completed += $newId
+        }
     }
 }
 
@@ -89,15 +179,17 @@ function Save-State {
     Move-Item -LiteralPath $temporary -Destination $StatePath -Force
 }
 
-if ($ResetState -and (Test-Path -LiteralPath $StatePath)) {
-    Remove-Item -LiteralPath $StatePath -Force
+if ($ResetState) {
+    if (Test-Path -LiteralPath $StatePath) { Remove-Item -LiteralPath $StatePath -Force }
+} elseif (-not (Test-Path -LiteralPath $StatePath) -and (Test-Path -LiteralPath $LegacyStatePath)) {
+    Copy-Item -LiteralPath $LegacyStatePath -Destination $StatePath
+    Write-Ok "Estado do antigo perfil $ProfileLabel importado automaticamente."
 }
 $script:State = Read-State
+Add-StateAliases $script:State
+Save-State
 
-function Test-StepComplete([string] $Id) {
-    return $script:State.Completed -contains $Id
-}
-
+function Test-StepComplete([string] $Id) { return $script:State.Completed -contains $Id }
 function Complete-Step([string] $Id) {
     if (-not (Test-StepComplete $Id)) {
         $script:State.Completed += $Id
@@ -105,54 +197,24 @@ function Complete-Step([string] $Id) {
     }
 }
 
-function Read-Choice {
-    param(
-        [string] $Prompt,
-        [System.Collections.IDictionary] $Choices
-    )
-
-    while ($true) {
-        Write-Host ''
-        foreach ($entry in $Choices.GetEnumerator()) {
-            Write-Host "  [$($entry.Key)] $($entry.Value)"
-        }
-        $answer = (Read-Host $Prompt).Trim().ToUpperInvariant()
-        if ($Choices.Contains($answer)) { return $answer }
-        Write-Warn 'Opcao invalida.'
-    }
-}
-
 function Wait-ManualConfirmation {
-    param(
-        [string] $Instruction,
-        [string] $OpenTarget = ''
-    )
-
+    param([string] $Instruction, [string] $OpenTarget = '')
     Write-Host "`n$Instruction" -ForegroundColor White
     if (-not [string]::IsNullOrWhiteSpace($OpenTarget)) {
         try { Start-Process $OpenTarget | Out-Null } catch { Write-Warn "Nao consegui abrir automaticamente: $OpenTarget" }
     }
-
     $choice = Read-Choice 'Confirme a etapa' ([ordered]@{
         C = 'Conclui; continuar'
         L = 'Deixar para a proxima execucao'
-        S = 'Sair agora'
+        S = 'Salvar e sair'
     })
     if ($choice -eq 'L') { throw [OperationCanceledException]::new('Etapa deixada para depois.') }
     if ($choice -eq 'S') { Save-State; exit 0 }
 }
 
 function Invoke-Step {
-    param(
-        [string] $Id,
-        [string] $Title,
-        [scriptblock] $Action
-    )
-
-    if (Test-StepComplete $Id) {
-        Write-Ok "$Title (ja concluido)"
-        return
-    }
+    param([string] $Id, [string] $Title, [scriptblock] $Action)
+    if (Test-StepComplete $Id) { Write-Ok "$Title (ja concluido)"; return }
 
     Write-Title $Title
     $choice = Read-Choice 'O que deseja fazer?' ([ordered]@{
@@ -186,52 +248,36 @@ function Invoke-Step {
     }
 }
 
-function Test-Phase([string] $Name) {
-    return $Stage -eq 'All' -or $Stage -eq $Name
-}
+function Test-Phase([string] $Name) { return $Stage -eq 'All' -or $Stage -eq $Name }
 
 function Invoke-Native {
-    param(
-        [string] $FilePath,
-        [string[]] $Arguments,
-        [int[]] $SuccessCodes = @(0)
-    )
+    param([string] $FilePath, [string[]] $Arguments, [int[]] $SuccessCodes = @(0))
     & $FilePath @Arguments
     $code = $LASTEXITCODE
-    if ($SuccessCodes -notcontains $code) {
-        throw "$FilePath terminou com codigo $code."
-    }
+    if ($SuccessCodes -notcontains $code) { throw "$FilePath terminou com codigo $code." }
 }
 
 function Assert-WinGet {
     if (Get-Command winget.exe -ErrorAction SilentlyContinue) { return }
-
-    Write-Warn 'WinGet nao foi encontrado. Ele vem no App Installer da Microsoft Store.'
+    Write-Warn 'WinGet nao encontrado. Ele vem no App Installer da Microsoft Store.'
     Wait-ManualConfirmation `
-        'Instale/atualize o App Installer na Microsoft Store e aguarde o comando winget ficar disponivel.' `
+        'Instale/atualize o App Installer e aguarde o comando winget ficar disponivel.' `
         'ms-windows-store://pdp/?ProductId=9NBLGGH4NNS1'
-
     if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
-        throw 'winget ainda nao esta disponivel. Feche e abra o PowerShell e tente novamente.'
+        throw 'winget ainda nao esta disponivel. Reabra o PowerShell e tente novamente.'
     }
 }
 
 function Install-WinGetPackage {
-    param(
-        [string] $Id,
-        [string] $Name,
-        [string[]] $ExtraArguments = @()
-    )
-
+    param([string] $Id, [string] $Name)
     Assert-WinGet
-    Write-Info "Validando $Name ($Id) no catalogo winget..."
+    Write-Info "Validando $Name ($Id)..."
     Invoke-Native winget.exe @('show', '--id', $Id, '--exact', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')
-
     $arguments = @(
         'install', '--id', $Id, '--exact', '--source', 'winget',
         '--accept-source-agreements', '--accept-package-agreements',
         '--disable-interactivity', '--silent'
-    ) + $ExtraArguments
+    )
     & winget.exe @arguments
     $code = $LASTEXITCODE
     if ($code -eq -1978335189) {
@@ -269,36 +315,31 @@ function Configure-BitwardenWindows {
     $storeBuild = Get-AppxPackage -Name '*Bitwarden*' -ErrorAction SilentlyContinue
     if ($storeBuild) {
         Wait-ManualConfirmation @'
-Uma versao Appx/Microsoft Store do Bitwarden foi detectada. Desinstale-a em
-Configuracoes > Aplicativos > Aplicativos instalados e mantenha apenas o build
-desktop standalone instalado pelo WinGet. O build da Store nao suporta Windows Hello.
+Uma versao Microsoft Store/Appx do Bitwarden foi detectada. Desinstale-a em
+Configuracoes > Aplicativos e mantenha o build standalone instalado pelo WinGet.
+O build da Store nao suporta Windows Hello.
 '@ 'ms-settings:appsfeatures'
     }
 
     Start-AppIfKnown 'Bitwarden'
     Wait-ManualConfirmation @'
 No Bitwarden Desktop:
-  1. Entre na sua conta e desbloqueie o cofre.
+  1. Entre na conta que sera usada neste computador e desbloqueie o cofre.
   2. File > Settings > Security: habilite "Unlock with Windows Hello".
-  3. Settings: habilite "SSH Agent".
-  4. Confirme que suas chaves SSH aparecem no cofre.
-
-Se o Windows Hello ainda nao estiver configurado, abra Configuracoes > Contas > Opcoes de entrada.
+  3. Habilite "SSH Agent" nas configuracoes.
+  4. Confirme que as chaves SSH esperadas aparecem no cofre.
 '@
 
     $service = Get-Service -Name ssh-agent -ErrorAction SilentlyContinue
     if ($service) {
         if ($service.Status -ne 'Stopped') { Stop-Service -Name ssh-agent -Force }
         Set-Service -Name ssh-agent -StartupType Disabled
-        Write-Ok 'OpenSSH Authentication Agent do Windows foi parado e desativado para evitar conflito com o Bitwarden.'
+        Write-Ok 'Agente OpenSSH do Windows parado e desativado para evitar conflito.'
     }
-
     $sshAdd = Join-Path $env:WINDIR 'System32\OpenSSH\ssh-add.exe'
     if (Test-Path -LiteralPath $sshAdd) {
         & $sshAdd -l
-        if ($LASTEXITCODE -ne 0) {
-            Write-Warn 'O Bitwarden ainda nao respondeu ao ssh-add. Desbloqueie o cofre e teste novamente mais tarde.'
-        }
+        if ($LASTEXITCODE -ne 0) { Write-Warn 'Desbloqueie o Bitwarden e repita ssh-add -l depois.' }
     }
 }
 
@@ -332,12 +373,12 @@ function Restore-PlayniteBackup {
     Write-Host "Backup selecionado: $($backup.FullName)" -ForegroundColor Yellow
     Wait-ManualConfirmation 'Feche o Playnite. Confirme para restaurar configuracoes, biblioteca, midia, extensoes e temas desse backup.'
 
-    $dataDir = Join-Path $env:APPDATA 'Playnite'
+    $dataDirectory = Join-Path $env:APPDATA 'Playnite'
     $restoreConfigPath = Join-Path ([IO.Path]::GetTempPath()) ("playnite-restore-{0}.json" -f [guid]::NewGuid())
     $restoreConfig = [ordered]@{
         BackupFile = $backup.FullName
-        DataDir = $dataDir
-        LibraryDir = (Join-Path $dataDir 'library')
+        DataDir = $dataDirectory
+        LibraryDir = (Join-Path $dataDirectory 'library')
         RestoreItems = @(0, 1, 2, 3, 4, 5)
         ClosedWhenDone = $true
         CancelIfGameRunning = $true
@@ -391,10 +432,7 @@ function Assert-WslUsername {
 }
 
 function Invoke-WslBootstrapScript {
-    param(
-        [string] $LinuxUser,
-        [string[]] $ScriptArguments
-    )
+    param([string] $LinuxUser, [string[]] $ScriptArguments)
     $distribution = [string]$Config.Wsl.Distribution
 
     # Enviar o conteudo pelo pipeline do PowerShell acrescenta CRLF ao final,
@@ -414,20 +452,15 @@ function Install-WslArch {
     $distribution = [string]$Config.Wsl.Distribution
     Invoke-Native wsl.exe @('--update')
     Invoke-Native wsl.exe @('--set-default-version', '2')
-
     if ((Get-WslDistributions) -notcontains $distribution) {
-        Write-Info "Instalando a imagem oficial $distribution..."
         & wsl.exe --install $distribution --no-launch
-        $code = $LASTEXITCODE
-        if ($code -ne 0) {
-            throw "A instalacao do WSL/Arch terminou com codigo $code. Reinicie o Windows se ele tiver solicitado e execute o bootstrap novamente."
+        if ($LASTEXITCODE -ne 0) {
+            throw "Instalacao do WSL/Arch falhou. Reinicie se solicitado e tente novamente. Codigo: $LASTEXITCODE"
         }
     }
-
     if ((Get-WslDistributions) -notcontains $distribution) {
-        throw 'O Arch ainda nao aparece em wsl --list. Reinicie o Windows e execute o bootstrap novamente.'
+        throw 'O Arch ainda nao aparece em wsl --list. Reinicie o Windows e retome o script.'
     }
-
     $installedVersion = Get-WslDistributionVersion $distribution
     if ($installedVersion -eq 2) {
         Write-Ok "$distribution ja esta configurado como WSL2; conversao ignorada."
@@ -468,9 +501,8 @@ function Configure-WslBase {
 function Configure-WslPasswords {
     $username = Assert-WslUsername
     $distribution = [string]$Config.Wsl.Distribution
-
     if ([bool]$Config.Wsl.PromptForRootPassword) {
-        Write-Info 'Defina a senha do root diretamente no passwd (ela nao passa pelo PowerShell).'
+        Write-Info 'Defina a senha root diretamente no passwd; o PowerShell nao a le.'
         Invoke-Native wsl.exe @('-d', $distribution, '-u', 'root', '--', 'passwd', 'root')
     }
     Write-Info "Defina a senha de $username diretamente no passwd."
@@ -482,27 +514,59 @@ function Configure-WslUserEnvironment {
     $stow = @($Config.Wsl.StowPackages)
     $packages = @($Config.Wsl.EnvironmentPackages)
     foreach ($value in @($stow + $packages)) {
-        if ([string]$value -notmatch '^[A-Za-z0-9@._+-]+$') { throw "Nome de pacote invalido no config: $value" }
+        if ([string]$value -notmatch '^[A-Za-z0-9@._+-]+$') { throw "Pacote invalido no config: $value" }
     }
-
     Invoke-WslBootstrapScript $username @(
         'user', [string]$Config.Wsl.DotfilesRepository, ($stow -join ','), ($packages -join ',')
     )
-
     $distribution = [string]$Config.Wsl.Distribution
     Invoke-Native wsl.exe @('-d', $distribution, '-u', 'root', '--', 'chsh', '-s', '/usr/bin/zsh', $username)
-
     & wsl.exe --manage $distribution --set-default-user $username
-    if ($LASTEXITCODE -ne 0) {
-        Write-Warn 'wsl --manage --set-default-user nao esta disponivel; /etc/wsl.conf ja contem o fallback.'
-    }
+    if ($LASTEXITCODE -ne 0) { Write-Warn 'Usando /etc/wsl.conf como fallback para o usuario padrao.' }
     Invoke-Native wsl.exe @('--terminate', $distribution)
+}
+
+function Configure-WorkGitIdentity {
+    $distribution = [string]$Config.Wsl.Distribution
+    $username = Assert-WslUsername
+    $choice = Read-Choice 'Qual conta GitHub deve ser usada neste notebook?' ([ordered]@{
+        P = 'Pessoal: manter o .gitconfig exatamente como esta nos dotfiles'
+        T = 'Trabalho: criar uma excecao local sem alterar o repositorio de dotfiles'
+    })
+
+    if ($choice -eq 'P') {
+        Invoke-WslBootstrapScript $username @('git-identity', 'dotfiles')
+        $script:State.Data.WorkGitIdentityMode = 'dotfiles'
+        Save-State
+        Write-Ok 'O .gitconfig pessoal continuara sendo gerenciado pelos dotfiles.'
+        return
+    }
+
+    $gitName = ''
+    while ([string]::IsNullOrWhiteSpace($gitName) -or $gitName -match '[\x00-\x1F]') {
+        $gitName = (Read-Host 'Nome para autoria dos commits da conta de trabalho').Trim()
+        if ([string]::IsNullOrWhiteSpace($gitName) -or $gitName -match '[\x00-\x1F]') {
+            Write-Warn 'Informe um nome valido em uma unica linha.'
+        }
+    }
+
+    $gitEmail = ''
+    while ($gitEmail -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') {
+        $gitEmail = (Read-Host 'E-mail da conta GitHub de trabalho').Trim()
+        if ($gitEmail -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') {
+            Write-Warn 'Informe um e-mail valido.'
+        }
+    }
+
+    Invoke-WslBootstrapScript $username @('git-identity', 'work', $gitName, $gitEmail)
+    $script:State.Data.WorkGitIdentityMode = 'work'
+    Save-State
+    Write-Ok 'Excecao local criada. O repositorio de dotfiles nao foi alterado.'
 }
 
 function Get-NpiperelayPath {
     $command = Get-Command npiperelay.exe -ErrorAction SilentlyContinue
     if ($command) { return $command.Source }
-
     $packagesRoot = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'
     if (Test-Path -LiteralPath $packagesRoot) {
         return Get-ChildItem -LiteralPath $packagesRoot -Filter 'npiperelay.exe' -File -Recurse -ErrorAction SilentlyContinue |
@@ -518,26 +582,21 @@ function Convert-WindowsFilePathToWsl {
     $windowsDirectory = Split-Path -Parent $resolvedPath
     $fileName = Split-Path -Leaf $resolvedPath
     $wslDirectory = & wsl.exe -d $Distribution -u $LinuxUser --cd $windowsDirectory -- pwd -P
-    if ($LASTEXITCODE -ne 0) { throw "Nao foi possivel converter o diretorio de '$resolvedPath' para WSL." }
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao converter o diretorio de '$resolvedPath' para WSL." }
     $wslDirectory = (($wslDirectory -replace "`0", '') | Select-Object -First 1).Trim().TrimEnd('/')
     if ([string]::IsNullOrWhiteSpace($wslDirectory)) { throw 'O WSL retornou um diretorio vazio.' }
     return "$wslDirectory/$fileName"
 }
 
 function Configure-BitwardenWslBridge {
-    if (-not [bool]$Config.Wsl.ConfigureBitwardenSshBridge) {
-        Write-Info 'Bridge Bitwarden/WSL desabilitado no config.'
-        return
-    }
-
+    if (-not [bool]$Config.Wsl.ConfigureBitwardenSshBridge) { Write-Info 'Bridge desabilitado no config.'; return }
     Install-WinGetPackage -Id 'albertony.npiperelay' -Name 'npiperelay'
     $npiperelay = Get-NpiperelayPath
-    if (-not $npiperelay) { throw 'npiperelay.exe foi instalado, mas o caminho nao foi encontrado.' }
+    if (-not $npiperelay) { throw 'npiperelay.exe instalado, mas nao localizado.' }
 
     $distribution = [string]$Config.Wsl.Distribution
     $username = Assert-WslUsername
     $wslPath = Convert-WindowsFilePathToWsl -Path $npiperelay -Distribution $distribution -LinuxUser $username
-
     Invoke-WslBootstrapScript 'root' @('bridge', $username, $wslPath)
     Invoke-Native wsl.exe @('--terminate', $distribution)
 
@@ -577,6 +636,38 @@ function Configure-GitSigning {
     $distribution = [string]$Config.Wsl.Distribution
     $username = Assert-WslUsername
 
+    if (Test-ProfileFeature 'WorkGitIdentity') {
+        if (-not $script:State.Data.ContainsKey('WorkGitIdentityMode')) {
+            throw [OperationCanceledException]::new('Escolha primeiro qual conta GitHub sera usada neste notebook.')
+        }
+
+        if ([string]$script:State.Data.WorkGitIdentityMode -eq 'dotfiles') {
+            Write-Info 'Mantendo identidade e assinatura definidas no .gitconfig dos dotfiles, sem alteracoes.'
+            & wsl.exe -d $distribution -u $username -- git config --global --get user.email
+            if ($LASTEXITCODE -ne 0) { Write-Warn 'Os dotfiles nao informaram user.email; configure-o antes de criar commits.' }
+            & wsl.exe -d $distribution -u $username -- git config --global --get user.signingkey
+            if ($LASTEXITCODE -ne 0) { Write-Warn 'Os dotfiles nao informaram user.signingkey; commits podem ficar sem assinatura.' }
+            return
+        }
+
+        $choice = Read-Choice 'Configurar assinatura SSH automatica de commits?' ([ordered]@{ S = 'Sim'; N = 'Nao, deixar pendente' })
+        if ($choice -eq 'N') { throw [OperationCanceledException]::new('Assinatura deixada para depois.') }
+
+        $publicKey = (Read-Host 'Cole somente a chave PUBLICA de assinatura de trabalho').Trim()
+        if ($publicKey -notmatch '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-[^ ]+) [A-Za-z0-9+/=]+(?: .*)?$' -or $publicKey.Contains("`n")) {
+            throw 'Formato invalido. Nunca cole a chave privada.'
+        }
+        Invoke-WslBootstrapScript $username @('git-work-signing', $publicKey)
+        Wait-ManualConfirmation @'
+Cadastre a mesma chave PUBLICA no provedor Git da empresa como Signing Key.
+Se a empresa usa GitHub e ela ja estiver cadastrada, apenas confirme.
+'@
+        & wsl.exe -d $distribution -u $username -- git config --global --get user.email
+        & wsl.exe -d $distribution -u $username -- git config --global --get gpg.format
+        & wsl.exe -d $distribution -u $username -- git config --global --get commit.gpgsign
+        return
+    }
+
     $choice = Read-Choice 'Configurar assinatura SSH automatica de commits?' ([ordered]@{
         S = 'Sim'
         N = 'Nao, deixar pendente'
@@ -612,66 +703,95 @@ function Get-WindowsTerminalSettingsPath {
     return $null
 }
 
+function Download-MesloLgsNfFonts {
+    $fontDirectory = Join-Path $env:USERPROFILE 'Downloads\MesloLGS-NF'
+    New-Item -ItemType Directory -Path $fontDirectory -Force | Out-Null
+
+    $sourceRevision = '145eb9fbc2f42ee408dacd9b22d8e6e0e553f83d'
+    $sourceRoot = "https://raw.githubusercontent.com/romkatv/powerlevel10k-media/$sourceRevision"
+    $fonts = @(
+        @{ Name = 'MesloLGS NF Regular.ttf';     UrlName = 'MesloLGS%20NF%20Regular.ttf';     Sha256 = 'd97946186e97f8d7c0139e8983abf40a1d2d086924f2c5dbf1c29bd8f2c6e57d' }
+        @{ Name = 'MesloLGS NF Bold.ttf';        UrlName = 'MesloLGS%20NF%20Bold.ttf';        Sha256 = 'b6c0199cf7c7483c8343ea020658925e6de0aeb318b89908152fcb4d19226003' }
+        @{ Name = 'MesloLGS NF Italic.ttf';      UrlName = 'MesloLGS%20NF%20Italic.ttf';      Sha256 = '6f357bcbe2597704e157a915625928bca38364a89c22a4ac36e7a116dcd392ef' }
+        @{ Name = 'MesloLGS NF Bold Italic.ttf'; UrlName = 'MesloLGS%20NF%20Bold%20Italic.ttf'; Sha256 = '56b4131adecec052c4b324efb818dd326d586dbc316fc68f98f1cae2eb8d1220' }
+    )
+
+    foreach ($font in $fonts) {
+        $destination = Join-Path $fontDirectory ([string]$font.Name)
+        if (Test-Path -LiteralPath $destination) {
+            $currentHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($currentHash -eq [string]$font.Sha256) {
+                Write-Ok "$($font.Name) ja foi baixada e verificada."
+                continue
+            }
+            Write-Warn "$($font.Name) existe, mas o hash nao confere; baixando novamente."
+        }
+
+        $temporary = "$destination.download"
+        try {
+            Invoke-WebRequest -Uri "$sourceRoot/$($font.UrlName)" -OutFile $temporary -UseBasicParsing
+            $downloadHash = (Get-FileHash -LiteralPath $temporary -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($downloadHash -ne [string]$font.Sha256) {
+                throw "Hash SHA-256 inesperado para $($font.Name)."
+            }
+            Move-Item -LiteralPath $temporary -Destination $destination -Force
+            Write-Ok "$($font.Name) baixada e verificada."
+        }
+        finally {
+            if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
+        }
+    }
+
+    Start-Process -FilePath $fontDirectory | Out-Null
+    Wait-ManualConfirmation @'
+Na pasta aberta, selecione os quatro arquivos MesloLGS NF, clique com o botao direito e instale as fontes.
+Se necessario, use Mostrar mais opcoes > Instalar para todos os usuarios.
+'@
+
+    try { Start-Process 'wt.exe' | Out-Null } catch { Write-Warn 'Abra o Windows Terminal manualmente.' }
+    Wait-ManualConfirmation @'
+No Windows Terminal, abra Settings > Profiles > Arch > Appearance:
+  - Font face: MesloLGS NF
+  - Background opacity: 80%
+Salve as configuracoes e feche todas as janelas do Windows Terminal.
+'@
+}
+
 function Set-WindowsTerminalDracula {
     $settingsPath = Get-WindowsTerminalSettingsPath
     if (-not $settingsPath) {
         try { Start-Process 'wt.exe' | Out-Null } catch {}
-        Wait-ManualConfirmation 'Abra o Windows Terminal uma vez, abra uma aba do Arch e feche TODAS as janelas do Terminal.'
+        Wait-ManualConfirmation 'Abra o Windows Terminal, abra uma aba Arch e feche TODAS as janelas do Terminal.'
         $settingsPath = Get-WindowsTerminalSettingsPath
     } else {
-        Wait-ManualConfirmation 'Feche TODAS as janelas do Windows Terminal para que ele nao sobrescreva a configuracao durante esta etapa.'
+        Wait-ManualConfirmation 'Abra uma aba Arch pelo menos uma vez e feche TODAS as janelas do Windows Terminal.'
     }
-    if (-not $settingsPath) { throw 'settings.json do Windows Terminal nao foi encontrado.' }
+    if (-not $settingsPath) { throw 'settings.json do Windows Terminal nao encontrado.' }
 
     $settings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
     $dracula = [pscustomobject][ordered]@{
-        name = 'Dracula'
-        black = '#000000'
-        red = '#ff5555'
-        green = '#50fa7b'
-        yellow = '#f1fa8c'
-        blue = '#bd93f9'
-        purple = '#ff79c6'
-        cyan = '#8be9fd'
-        white = '#bbbbbb'
-        brightBlack = '#555555'
-        brightRed = '#ff5555'
-        brightGreen = '#50fa7b'
-        brightYellow = '#f1fa8c'
-        brightBlue = '#bd93f9'
-        brightPurple = '#ff79c6'
-        brightCyan = '#8be9fd'
-        brightWhite = '#ffffff'
-        background = '#1e1f29'
-        foreground = '#f8f8f2'
-        selectionBackground = '#44475a'
-        cursorColor = '#bbbbbb'
+        name = 'Dracula'; black = '#000000'; red = '#ff5555'; green = '#50fa7b'; yellow = '#f1fa8c'
+        blue = '#bd93f9'; purple = '#ff79c6'; cyan = '#8be9fd'; white = '#bbbbbb'
+        brightBlack = '#555555'; brightRed = '#ff5555'; brightGreen = '#50fa7b'; brightYellow = '#f1fa8c'
+        brightBlue = '#bd93f9'; brightPurple = '#ff79c6'; brightCyan = '#8be9fd'; brightWhite = '#ffffff'
+        background = '#1e1f29'; foreground = '#f8f8f2'; selectionBackground = '#44475a'; cursorColor = '#bbbbbb'
     }
+    $existing = if ($settings.PSObject.Properties.Name -contains 'schemes') { @($settings.schemes) } else { @() }
+    $schemes = @($existing | Where-Object { $_.name -ne 'Dracula' }) + @($dracula)
+    if ($settings.PSObject.Properties.Name -contains 'schemes') { $settings.schemes = $schemes }
+    else { $settings | Add-Member -NotePropertyName schemes -NotePropertyValue $schemes }
 
-    $existingSchemes = if ($settings.PSObject.Properties.Name -contains 'schemes') { @($settings.schemes) } else { @() }
-    $schemes = @($existingSchemes | Where-Object { $_.name -ne 'Dracula' }) + @($dracula)
-    if ($settings.PSObject.Properties.Name -contains 'schemes') {
-        $settings.schemes = $schemes
-    } else {
-        $settings | Add-Member -NotePropertyName schemes -NotePropertyValue $schemes
-    }
-
-    if (-not $settings.profiles -or -not $settings.profiles.list) { throw 'Lista de perfis do Windows Terminal nao encontrada.' }
+    if (-not $settings.profiles -or -not $settings.profiles.list) { throw 'Lista de perfis nao encontrada.' }
     $archProfiles = @($settings.profiles.list | Where-Object {
         $profileName = if ($_.PSObject.Properties.Name -contains 'name') { [string]$_.name } else { '' }
         $profileSource = if ($_.PSObject.Properties.Name -contains 'source') { [string]$_.source } else { '' }
         $profileCommand = if ($_.PSObject.Properties.Name -contains 'commandline') { [string]$_.commandline } else { '' }
         $profileName -match '(?i)arch' -or ($profileSource -eq 'Windows.Terminal.Wsl' -and $profileCommand -match '(?i)archlinux')
     })
-    if ($archProfiles.Count -eq 0) {
-        throw 'Perfil Arch nao encontrado. Abra uma aba Arch no Terminal, feche o Terminal e tente novamente.'
-    }
+    if ($archProfiles.Count -eq 0) { throw 'Perfil Arch nao encontrado. Abra uma aba Arch, feche o Terminal e tente novamente.' }
     foreach ($profile in $archProfiles) {
-        if ($profile.PSObject.Properties.Name -contains 'colorScheme') {
-            $profile.colorScheme = 'Dracula'
-        } else {
-            $profile | Add-Member -NotePropertyName colorScheme -NotePropertyValue 'Dracula'
-        }
+        if ($profile.PSObject.Properties.Name -contains 'colorScheme') { $profile.colorScheme = 'Dracula' }
+        else { $profile | Add-Member -NotePropertyName colorScheme -NotePropertyValue 'Dracula' }
     }
 
     $backupPath = "$settingsPath.bootstrap-backup-$(Get-Date -Format yyyyMMdd-HHmmss)"
@@ -687,61 +807,64 @@ function Set-WindowsTerminalDracula {
 function Invoke-FinalChecks {
     $distribution = [string]$Config.Wsl.Distribution
     $username = Assert-WslUsername
-
-    Write-Info 'Versao do PowerShell:'
+    Write-Info 'PowerShell:'
     $pwsh = Get-Command pwsh.exe -ErrorAction SilentlyContinue
     if ($pwsh) { & $pwsh.Source -NoProfile -Command '$PSVersionTable.PSVersion.ToString()' } else { Write-Warn 'pwsh.exe nao encontrado.' }
-
-    Write-Info 'Distribuicoes WSL:'
+    Write-Info 'WSL:'
     & wsl.exe --list --verbose
-
-    Write-Info 'Usuario, shell e locale do Arch:'
-    & wsl.exe -d $distribution -u $username -- zsh -lc 'printf "user=%s shell=%s lang=%s\n" "$USER" "$SHELL" "$LANG"; command -v yay; command -v stow'
-
-    Write-Info 'Estado do bridge Bitwarden:'
+    & wsl.exe -d $distribution -u $username -- zsh -lc 'printf "user=%s shell=%s lang=%s\n" "$USER" "$SHELL" "$LANG"; command -v yay; command -v stow; command -v neofetch'
+    Write-Info 'Bitwarden SSH Agent no WSL:'
     & wsl.exe -d $distribution -u $username -- systemctl --user --no-pager --full status 'bitwarden-ssh-agent.service'
     & wsl.exe -d $distribution -u $username -- zsh -lc 'ssh-add -l'
-    if ($LASTEXITCODE -ne 0) { Write-Warn 'Desbloqueie/reinicie o Bitwarden e repita ssh-add -l no Windows e no WSL.' }
-
-    Write-Warn 'Confira manualmente: Windows Update sem pendencias, driver Game Ready atual, apps logados, Playnite restaurado e fonte MesloLGS NF instalada no Windows.'
-    Write-Host "`nComando de manutencao no Arch: yay -Syu" -ForegroundColor Green
+    if ($LASTEXITCODE -ne 0) { Write-Warn 'Desbloqueie/reinicie o Bitwarden e repita ssh-add -l.' }
+    if ($IsPersonal) {
+        Write-Warn 'Confira: Windows Update, driver Game Ready, aplicativos logados, Playnite restaurado e fonte MesloLGS NF selecionada no Terminal.'
+    } else {
+        Write-Warn 'Confira: Windows Update, aplicativos logados, politica corporativa, VPN/certificados e fonte MesloLGS NF selecionada no Terminal.'
+    }
+    Write-Host "`nAtualizacao do Arch: yay -Syu" -ForegroundColor Green
 }
 
-Write-Title 'Windows 11 bootstrap interativo'
+Write-Title "Windows 11 bootstrap - perfil $ProfileLabel"
+Write-Info "Perfil: $Profile ($ProfileLabel)"
 Write-Info "Configuracao: $ConfigPath"
-Write-Info "Estado local: $StatePath"
-Write-Info "Fase solicitada: $Stage"
+Write-Info "Estado: $StatePath"
+Write-Info "Fase: $Stage"
 
 if (Test-Phase 'Preflight') {
-    Invoke-Step 'preflight.windows11' 'Validar Windows 11' {
-        $operatingSystem = Get-CimInstance Win32_OperatingSystem
-        if ([int]$operatingSystem.BuildNumber -lt 22000) {
-            throw "Este bootstrap exige Windows 11 (build detectado: $($operatingSystem.BuildNumber))."
+    if (Test-ProfileFeature 'WorkPolicy') {
+        Invoke-Step 'preflight.policy' 'Confirmar autorizacao no notebook de trabalho' {
+            Wait-ManualConfirmation 'Confirme que a politica da empresa permite instalar estes aplicativos, habilitar WSL2 e alterar o servico SSH Agent.'
         }
-        Write-Ok "$($operatingSystem.Caption), build $($operatingSystem.BuildNumber)."
     }
-
-    Invoke-Step 'preflight.debloat-confirmed' 'Confirmar limpeza/debloat manual' {
-        Wait-ManualConfirmation @'
-Confirme que o debloat/limpeza inicial ja foi revisado e executado manualmente.
-
-ATENCAO: LeDragoX/Win-Debloat-Tools foi arquivado em 03/10/2025 e nao e mais mantido.
-O proprio projeto avisa que algumas remocoes podem nao ser facilmente revertidas.
+    Invoke-Step 'preflight.windows11' 'Validar Windows 11' {
+        $os = Get-CimInstance Win32_OperatingSystem
+        if ([int]$os.BuildNumber -lt 22000) { throw "Windows 11 exigido; build detectado: $($os.BuildNumber)." }
+        Write-Ok "$($os.Caption), build $($os.BuildNumber)."
+    }
+    Invoke-Step 'preflight.debloat' 'Confirmar debloat/limpeza manual' {
+        if ($IsWork) {
+            Wait-ManualConfirmation @'
+Confirme que a limpeza/debloat permitida pela empresa ja foi revisada e executada.
+O Win-Debloat-Tools foi arquivado em 03/10/2025 e nao deve ser usado sem revisar cada tweak.
 '@ 'https://github.com/LeDragoX/Win-Debloat-Tools'
+        } else {
+            Wait-ManualConfirmation @'
+Confirme que o debloat/limpeza inicial ja foi revisado e executado manualmente.
+O Win-Debloat-Tools foi arquivado em 03/10/2025 e algumas remocoes podem nao ser facilmente revertidas.
+'@ 'https://github.com/LeDragoX/Win-Debloat-Tools'
+        }
     }
-
     Invoke-Step 'preflight.winget' 'Validar WinGet' {
         Assert-WinGet
         Invoke-Native winget.exe @('--version')
         Invoke-Native winget.exe @('source', 'update')
     }
-
-    Invoke-Step 'preflight.powershell7' 'Instalar o PowerShell mais recente' {
+    Invoke-Step 'preflight.powershell7' 'Instalar PowerShell mais recente' {
         Install-WinGetPackage -Id 'Microsoft.PowerShell' -Name 'PowerShell 7'
         $pwsh = Get-Command pwsh.exe -ErrorAction SilentlyContinue
-        if (-not $pwsh) {
-            $candidate = "$env:ProgramFiles\PowerShell\7\pwsh.exe"
-            if (-not (Test-Path -LiteralPath $candidate)) { throw 'PowerShell 7 foi instalado, mas pwsh.exe nao foi encontrado.' }
+        if (-not $pwsh -and -not (Test-Path -LiteralPath "$env:ProgramFiles\PowerShell\7\pwsh.exe")) {
+            throw 'PowerShell 7 instalado, mas pwsh.exe nao foi encontrado.'
         }
     }
 }
@@ -758,68 +881,55 @@ if (Test-Phase 'Apps') {
             } elseif ([bool]$app.Login) {
                 Start-AppIfKnown $appName
                 $extra = if ($appName -eq 'Google Drive') { ' Aguarde a sincronizacao da pasta do backup do Playnite.' } else { '' }
-                Wait-ManualConfirmation "Entre na sua conta do $appName e finalize a configuracao inicial.$extra"
+                Wait-ManualConfirmation "Entre na conta que sera usada no $appName e finalize a configuracao inicial.$extra"
             }
         }
     }
 
-    Invoke-Step 'apps.playnite-restore' 'Restaurar backup do Playnite pelo Google Drive' {
-        Restore-PlayniteBackup
+    if (Test-ProfileFeature 'PlayniteRestore') {
+        Invoke-Step 'apps.playnite-restore' 'Restaurar backup do Playnite pelo Google Drive' {
+            Restore-PlayniteBackup
+        }
     }
 
-    Invoke-Step 'apps.nvidia-game-ready' 'Instalar NVIDIA App e Game Ready Driver' {
-        $nvidiaGpu = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA' } | Select-Object -First 1
-        if (-not $nvidiaGpu) {
-            Write-Warn 'Nenhuma GPU NVIDIA foi detectada. Esta etapa sera considerada concluida sem instalar driver.'
-            return
-        }
-        Write-Info "GPU detectada: $($nvidiaGpu.Name); driver atual: $($nvidiaGpu.DriverVersion)"
-        Wait-ManualConfirmation @'
+    if (Test-ProfileFeature 'NvidiaGameReady') {
+        Invoke-Step 'apps.nvidia-game-ready' 'Instalar NVIDIA App e Game Ready Driver' {
+            $nvidiaGpu = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA' } | Select-Object -First 1
+            if (-not $nvidiaGpu) {
+                Write-Warn 'Nenhuma GPU NVIDIA foi detectada. Esta etapa sera considerada concluida sem instalar driver.'
+                return
+            }
+            Write-Info "GPU detectada: $($nvidiaGpu.Name); driver atual: $($nvidiaGpu.DriverVersion)"
+            Wait-ManualConfirmation @'
 Baixe a NVIDIA App somente do site oficial. Dentro dela, escolha o Game Ready Driver,
 conclua a instalacao e reinicie se for solicitado. Nao existe pacote oficial desse driver no WinGet.
 '@ 'https://www.nvidia.com/software/nvidia-app/'
+        }
     }
 }
 
 if (Test-Phase 'WSL') {
-    Invoke-Step 'wsl.install-arch' 'Instalar/atualizar WSL2 e Arch Linux oficial' {
-        Install-WslArch
+    Invoke-Step 'wsl.install' 'Instalar/atualizar WSL2 e Arch Linux oficial' { Install-WslArch }
+    Invoke-Step 'wsl.base' 'Configurar locale, pacotes-base, usuario e sudo' { Configure-WslBase }
+    Invoke-Step 'wsl.passwords' 'Definir senhas do root e usuario WSL' { Configure-WslPasswords }
+    Invoke-Step 'wsl.bitwarden' 'Configurar SSH Agent Bitwarden no WSL' { Configure-BitwardenWslBridge }
+    Invoke-Step 'wsl.environment' 'Instalar yay, Zsh e aplicar dotfiles' { Configure-WslUserEnvironment }
+    if (Test-ProfileFeature 'WorkGitIdentity') {
+        Invoke-Step 'wsl.git-identity' 'Escolher conta GitHub e configurar .gitconfig' { Configure-WorkGitIdentity }
     }
-
-    Invoke-Step 'wsl.base' 'Configurar Arch: locale, pacotes-base, usuario e sudo' {
-        Configure-WslBase
-    }
-
-    Invoke-Step 'wsl.passwords' 'Definir senhas do root e do usuario WSL' {
-        Configure-WslPasswords
-    }
-
-    Invoke-Step 'wsl.bitwarden-bridge' 'Configurar SSH Agent Bitwarden no WSL' {
-        Configure-BitwardenWslBridge
-    }
-
-    Invoke-Step 'wsl.environment' 'Instalar yay, ambiente Zsh e aplicar dotfiles' {
-        Configure-WslUserEnvironment
-    }
-
-    Invoke-Step 'wsl.git-signing' 'Configurar assinatura Git com chave SSH' {
-        Configure-GitSigning
-    }
+    $signingTitle = if ($IsWork) { 'Configurar assinatura Git SSH de trabalho' } else { 'Configurar assinatura Git com chave SSH' }
+    Invoke-Step 'wsl.git-signing' $signingTitle { Configure-GitSigning }
 }
 
 if (Test-Phase 'Final') {
-    Invoke-Step 'final.terminal-dracula' 'Aplicar Dracula ao perfil Arch no Windows Terminal' {
-        Set-WindowsTerminalDracula
-    }
-
-    Invoke-Step 'final.checks' 'Executar verificacoes finais' {
-        Invoke-FinalChecks
-    }
+    Invoke-Step 'final.meslo-font' 'Baixar e preparar a fonte MesloLGS NF' { Download-MesloLgsNfFonts }
+    Invoke-Step 'final.dracula' 'Aplicar Dracula ao perfil Arch no Windows Terminal' { Set-WindowsTerminalDracula }
+    Invoke-Step 'final.checks' 'Executar verificacoes finais' { Invoke-FinalChecks }
 }
 
-Write-Title 'Bootstrap encerrado'
+Write-Title "Bootstrap $ProfileLabel encerrado"
 $pendingMessage = if ($Stage -eq 'All') {
-    'Etapas puladas continuam pendentes; execute .\bootstrap.ps1 novamente para retomar.'
+    'Etapas puladas continuam pendentes; execute .\OpenTerminalHere.cmd novamente para retomar.'
 } else {
     "Fase $Stage encerrada. Use -Stage All para percorrer todo o checklist."
 }

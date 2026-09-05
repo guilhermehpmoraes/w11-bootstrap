@@ -1,4 +1,7 @@
 **/.bootstrap-state.json
 **/.bootstrap-state.json.tmp
+.bootstrap-state.*.json
+.bootstrap-state.*.json.tmp
+.bootstrap-profile
 **/config.local.psd1
 **/*.log

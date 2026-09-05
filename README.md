@@ -1,167 +1,165 @@
-# Windows 11 bootstraps
+# Windows 11 bootstrap
 
-Repositorio publico com dois bootstraps interativos e retomaveis para Windows 11:
+Bootstrap publico, interativo e retomavel para configurar Windows 11 nos perfis **Pessoal** ou **Trabalho**.
+
+Existe um unico script para os dois ambientes. A primeira tela pergunta qual perfil sera usado; depois disso, o perfil fica salvo localmente e pode ser confirmado ou trocado nas proximas execucoes.
 
 | Perfil | Aplicativos e configuracoes |
 | --- | --- |
-| `personal/` | PowerShell 7, Bitwarden, Firefox, Google Drive, Discord, Notion, Steam, Playnite com restore, VS Code, Windows Terminal/Dracula, MSI Afterburner, NVIDIA e Arch/WSL2 completo |
-| `work/` | PowerShell 7, Bitwarden, Firefox, Notion, VS Code, Windows Terminal/Dracula e Arch/WSL2 completo |
+| Pessoal | PowerShell 7, Bitwarden, Firefox, Google Drive, Discord, Notion, Steam, Playnite com restore, VS Code, Windows Terminal/Dracula, MSI Afterburner, NVIDIA e Arch/WSL2 completo |
+| Trabalho | PowerShell 7, Bitwarden, Firefox, Notion, VS Code, Windows Terminal/Dracula e Arch/WSL2 completo |
 
-Os dois scripts param nos pontos que exigem intervencao humana, como login, Windows Hello, SSH Agent, reinicializacao e confirmacao do debloat. O progresso e salvo localmente, portanto uma reinicializacao nao obriga a recomecar.
+O script para nos pontos que exigem intervencao humana, como login, Windows Hello, instalacao da fonte, configuracao visual do Terminal, SSH Agent, reinicializacao e confirmacao do debloat. O progresso e salvo localmente.
 
 ## Estrutura
 
 ```text
 windows-bootstrap/
+|-- OpenTerminalHere.cmd
+|-- bootstrap.ps1
+|-- config.example.psd1
 |-- README.md
-|-- .gitignore
-|-- .gitattributes
-|-- personal/
-|   |-- OpenTerminalHere.cmd
-|   |-- bootstrap.ps1
-|   |-- config.example.psd1
-|   `-- scripts/wsl-bootstrap.sh
-`-- work/
-    |-- OpenTerminalHere.cmd
-    |-- bootstrap.ps1
-    |-- config.example.psd1
-    `-- scripts/wsl-bootstrap.sh
+`-- scripts/
+    `-- wsl-bootstrap.sh
 ```
 
-Cada perfil e autocontido. Execute o `bootstrap.ps1` de dentro da pasta correspondente para que o estado e a configuracao local fiquem separados.
+As diferencas entre os computadores ficam nos perfis de `config.example.psd1`. Toda a logica compartilhada permanece em um unico `bootstrap.ps1` e um unico `wsl-bootstrap.sh`.
 
-## Preparacao comum
+## Como usar
 
 1. Termine o Windows Update e reinicie o computador.
-2. Baixe o ZIP deste repositorio ou clone-o.
-3. Escolha `personal/` ou `work/`.
-4. Opcionalmente, copie `config.example.psd1` para `config.local.psd1` e altere somente valores publicos, como nome do usuario WSL e URL dos dotfiles.
-5. Na pasta escolhida, use um dos modos abaixo.
+2. Execute manualmente apenas os ajustes de limpeza/debloat que voce revisou e considera seguros.
+3. Baixe o ZIP deste repositorio ou clone-o.
+4. Clique duas vezes em `OpenTerminalHere.cmd` e confirme o UAC.
+5. Escolha **Pessoal** ou **Trabalho** na primeira tela.
+6. Siga as instrucoes e confirme cada etapa.
 
-O perfil de trabalho tambem pede confirmacao de que a politica da empresa permite instalar aplicativos, habilitar WSL2 e alterar o servico SSH Agent.
-
-## Executar o bootstrap pessoal
-
-Modo simples: clique duas vezes em `personal\OpenTerminalHere.cmd`, confirme o UAC e aguarde o bootstrap iniciar.
-
-Modo manual:
+Na proxima execucao, o bootstrap mostra o perfil salvo e permite continuar ou trocar. Tambem e possivel selecionar o perfil diretamente pelo PowerShell:
 
 ```powershell
-cd .\personal
-Set-ExecutionPolicy -Scope Process Bypass
-.\bootstrap.ps1
+.\bootstrap.ps1 -Profile Personal
+.\bootstrap.ps1 -Profile Work
 ```
 
-Ordem geral:
+O perfil de trabalho pede uma confirmacao adicional de que a politica da empresa permite instalar os aplicativos, habilitar WSL2 e alterar o servico SSH Agent.
 
-1. Validacao do Windows 11, confirmacao do debloat, WinGet e PowerShell 7.
-2. Bitwarden primeiro, com login, Windows Hello e SSH Agent.
-3. Firefox, Google Drive, Discord, Notion, Steam, Playnite, VS Code, Windows Terminal e Afterburner.
-4. Restore do backup `.zip` do Playnite sincronizado pelo Google Drive.
-5. NVIDIA App e Game Ready Driver como etapa manual pelo site oficial.
-6. Arch no WSL2, usuario, locale e bridge do SSH Agent do Bitwarden.
-7. Yay, Zsh, dotfiles via SSH, Stow, assinatura Git, Dracula e verificacoes finais.
+## O que cada perfil faz
 
-## Executar o bootstrap de trabalho
+### Pessoal
 
-Modo simples: clique duas vezes em `work\OpenTerminalHere.cmd`, confirme o UAC e aguarde o bootstrap iniciar.
+1. Valida Windows 11, debloat, WinGet e PowerShell 7.
+2. Instala Bitwarden primeiro e orienta login, Windows Hello e SSH Agent.
+3. Instala Firefox, Google Drive, Discord, Notion, Steam, Playnite, VS Code, Windows Terminal e MSI Afterburner.
+4. Restaura um backup `.zip` do Playnite sincronizado pelo Google Drive.
+5. Orienta a instalacao manual da NVIDIA App e do Game Ready Driver quando uma GPU NVIDIA e detectada.
+6. Configura Arch/WSL2, locale, usuario, yay, Zsh, dotfiles, Stow e bridge SSH do Bitwarden.
+7. Configura assinatura Git, baixa a MesloLGS NF, aplica Dracula e executa as verificacoes finais.
 
-Modo manual:
+### Trabalho
 
-```powershell
-cd .\work
-Set-ExecutionPolicy -Scope Process Bypass
-.\bootstrap.ps1
-```
+O fluxo usa o mesmo motor, mas nao instala jogos, launchers, Google Drive, Playnite, NVIDIA, Afterburner ou ferramentas de overlay. O WSL mantem Zsh/Powerlevel10k, autosuggestions, syntax highlighting, asdf, neofetch, gitflow, dotfiles, Stow e o bridge SSH do Bitwarden.
 
-O fluxo e semelhante ao pessoal, mas nao instala jogos, launchers, Google Drive, Playnite, NVIDIA, Afterburner ou ferramentas de overlay. O ambiente WSL mantem Zsh/Powerlevel10k, autosuggestions, syntax highlighting, asdf, neofetch, gitflow, dotfiles, Stow e o bridge SSH do Bitwarden.
-
-Durante a configuracao dos dotfiles, o perfil de trabalho pergunta qual conta GitHub usar:
+Durante a configuracao dos dotfiles, o perfil pergunta qual conta GitHub usar:
 
 - **Pessoal:** mantem `~/.gitconfig` como link gerenciado pelo pacote `git` dos dotfiles.
-- **Trabalho:** remove somente o link, preserva um backup e cria um `~/.gitconfig` local. Esse arquivo inclui as configuracoes pessoais como base, mas sobrescreve `user.name`, `user.email` e a assinatura com os dados corporativos. Ate a chave corporativa ser informada, a assinatura automatica fica desativada para impedir o uso acidental da chave pessoal. Nenhuma alteracao e escrita ou enviada ao repositorio pessoal de dotfiles.
+- **Trabalho:** remove somente o link, preserva um backup e cria um `~/.gitconfig` local. Esse arquivo inclui as configuracoes pessoais como base, mas sobrescreve `user.name`, `user.email` e a assinatura com os dados corporativos. Ate a chave corporativa ser informada, a assinatura automatica fica desativada para impedir o uso acidental da chave pessoal.
 
-A escolha configura a autoria dos commits. A autenticacao no GitHub continua usando as chaves disponibilizadas pelo SSH Agent do Bitwarden; a chave corporativa precisa estar cadastrada na conta de trabalho.
+Nenhuma alteracao da excecao corporativa e escrita ou enviada ao repositorio pessoal de dotfiles. A autenticacao continua usando as chaves disponibilizadas pelo SSH Agent do Bitwarden.
 
-O repositorio de dotfiles usa SSH por padrao (`git@github.com:...`), portanto o bridge do Bitwarden e configurado antes do clone. Isso permite acessar repositorios privados sem senha ou token. Se existir um `config.local.psd1` antigo com URL `https://github.com/...`, troque apenas `DotfilesRepository` pela URL SSH. No notebook restrito a conta corporativa, essa conta precisa ter permissao de leitura no repositorio; caso isso nao seja permitido pela empresa, use um repositorio separado e sanitizado para o trabalho.
+## Configuracao local opcional
 
-O `OpenTerminalHere.cmd` usa o Windows PowerShell que ja acompanha o Windows 11 para abrir uma nova janela elevada na pasta correta. Ele aplica `ExecutionPolicy Bypass` somente a esse processo, executa o bootstrap e mantem a janela aberta para leitura do resultado.
+O bootstrap funciona mesmo sem preencher ou copiar `config.example.psd1`. Nesse caso, usa os valores publicos do perfil escolhido e pergunta durante a execucao o que estiver vazio, como o nome do usuario Linux.
 
-Antes do debloat em um notebook corporativo, obtenha autorizacao explicita. O script apenas pede confirmacao: ele nao baixa nem executa nenhuma ferramenta de debloat.
-
-## Retomar ou executar uma fase
-
-Cada pasta cria seu proprio `.bootstrap-state.json`. Esse arquivo e ignorado pelo Git e registra etapas concluidas, o nome do usuario WSL e, no perfil de trabalho, apenas se a identidade Git escolhida e pessoal ou corporativa. Ele nao armazena nome Git, e-mail, senhas ou chaves.
-
-Retomar:
-
-```powershell
-.\bootstrap.ps1
-```
-
-Zerar apenas o checklist, sem desinstalar programas:
-
-```powershell
-.\bootstrap.ps1 -ResetState
-```
-
-Executar uma fase especifica:
-
-```powershell
-.\bootstrap.ps1 -Stage Preflight
-.\bootstrap.ps1 -Stage Apps
-.\bootstrap.ps1 -Stage WSL
-.\bootstrap.ps1 -Stage Final
-```
-
-## Configuracao local
-
-O arquivo `config.example.psd1` pode permanecer publico. Para personalizar uma maquina sem publicar os valores:
+Para personalizar uma maquina sem publicar os valores:
 
 ```powershell
 Copy-Item .\config.example.psd1 .\config.local.psd1
 notepad .\config.local.psd1
 ```
 
-`config.local.psd1` e ignorado pelo Git. Mesmo assim, nao coloque nele senhas, tokens ou chaves privadas. Senhas Linux sao solicitadas diretamente pelo `passwd`, e a chave publica de assinatura e solicitada durante a execucao.
+Edite apenas o bloco `Personal` ou `Work` desejado. `config.local.psd1` e ignorado pelo Git. Mesmo assim, nao coloque senhas, tokens ou chaves privadas nele. Senhas Linux sao solicitadas diretamente pelo `passwd`, e a chave publica de assinatura e solicitada durante a execucao.
+
+O repositorio de dotfiles usa SSH por padrao (`git@github.com:...`). Para um repositorio privado, desbloqueie o Bitwarden e garanta que a chave disponivel tenha permissao de leitura. Se a empresa proibir acesso ao repositorio pessoal, use no perfil de trabalho um repositorio separado e sanitizado.
+
+## Retomar, trocar perfil ou executar uma fase
+
+O progresso fica separado:
+
+- `.bootstrap-state.personal.json`
+- `.bootstrap-state.work.json`
+
+Esses arquivos, o perfil salvo e a configuracao local sao ignorados pelo Git.
+
+Para retomar, abra `OpenTerminalHere.cmd` novamente. Para zerar apenas o checklist do perfil selecionado, sem desinstalar programas:
+
+```powershell
+.\bootstrap.ps1 -Profile Work -ResetState
+```
+
+Para executar somente uma fase:
+
+```powershell
+.\bootstrap.ps1 -Profile Work -Stage Preflight
+.\bootstrap.ps1 -Profile Work -Stage Apps
+.\bootstrap.ps1 -Profile Work -Stage WSL
+.\bootstrap.ps1 -Profile Work -Stage Final
+```
+
+Se `-Profile` for omitido, a tela interativa usa o perfil salvo ou permite escolher outro.
+
+## Migracao da estrutura antiga
+
+Quem atualizou uma versao que ainda possuia `personal/` e `work/` nao precisa recomecar:
+
+- Depois da escolha do perfil, o script procura automaticamente o antigo `.bootstrap-state.json` correspondente.
+- As identificacoes antigas de etapas equivalentes sao convertidas para as novas.
+- Um antigo `personal/config.local.psd1` ou `work/config.local.psd1` continua sendo aceito quando ainda estiver no disco.
+- Os arquivos locais antigos nao sao apagados automaticamente.
+
+Para novas personalizacoes, prefira o `config.local.psd1` unico na raiz.
 
 ## WSL, dotfiles e SSH Agent
 
 Os dois perfis usam a imagem oficial `archlinux`, configuram `en_US.UTF-8` e `pt_BR.UTF-8`, criam o usuario, instalam yay e aplicam os pacotes Stow `zsh`, `p10k`, `git` e `ssh`.
 
-Antes de converter a distribuicao, o bootstrap consulta `wsl --list --verbose`. Se ela ja estiver na versao 2, a conversao e ignorada; assim, a etapa pode ser retomada sem gerar o falso erro `WSL_E_VM_MODE_INVALID_STATE`.
+Antes de converter a distribuicao, o bootstrap consulta `wsl --list --verbose`. Se ela ja estiver na versao 2, a conversao e ignorada, evitando o falso erro `WSL_E_VM_MODE_INVALID_STATE`.
 
-Os scripts Bash sao executados diretamente pelo caminho montado no WSL. Isso evita que o pipeline do PowerShell acrescente `CRLF` e cause o erro `$'\r': command not found`, mesmo em clones feitos com conversao automatica de quebras de linha.
+O script Bash e executado diretamente pelo caminho montado no WSL. Isso evita que o pipeline do PowerShell acrescente `CRLF` e cause `$'\r': command not found`.
 
-Quando um aplicativo ja esta instalado e nao possui atualizacao, o WinGet pode retornar `0x8A15002B` (`No applicable update found`). Os dois bootstraps reconhecem esse resultado como sucesso e continuam normalmente.
+Quando um aplicativo ja esta instalado e nao possui atualizacao, o WinGet pode retornar `0x8A15002B` (`No applicable update found`). O bootstrap reconhece esse retorno como sucesso.
 
-O `yay` sempre roda como usuario comum. A configuracao padrao libera sem senha somente `/usr/bin/pacman`, e nunca `NOPASSWD: ALL`. Isso pode ser desativado em `config.local.psd1`:
+O `yay` sempre roda como usuario comum. A configuracao padrao libera sem senha somente `/usr/bin/pacman`, nunca `NOPASSWD: ALL`. Isso pode ser desativado no perfil desejado:
 
 ```powershell
 PasswordlessPacman = $false
 ```
 
-O bridge entre o Bitwarden no Windows e o WSL usa `albertony.npiperelay`, `socat` e um unico servico de usuario do systemd. O socket Linux fica em `~/.ssh/agent.sock`.
+O bridge entre o Bitwarden no Windows e o WSL usa `albertony.npiperelay`, `socat` e um servico de usuario do systemd. O socket Linux fica em `~/.ssh/agent.sock`.
 
-O servico e iniciado somente depois que o primeiro shell WSL importa `WSL_INTEROP`, necessario para executar o `npiperelay.exe`. Um wrapper Linux separado evita problemas quando o nome do usuario Windows possui espacos. O bootstrap testa primeiro `ssh-add -l` no Windows e depois tenta a bridge no WSL por ate dez segundos. A janela de autorizacao do Bitwarden depende da opcao **Ask for authorization when using SSH agent**; se estiver configurada como `Never` ou ja autorizada ate o cofre ser bloqueado, nenhuma janela adicional aparecera.
+O servico e iniciado depois que o primeiro shell WSL importa `WSL_INTEROP`, necessario para executar o `npiperelay.exe`. O bootstrap testa primeiro `ssh-add -l` no Windows e depois tenta a bridge no WSL por ate dez segundos. A janela de autorizacao depende da opcao **Ask for authorization when using SSH agent** do Bitwarden.
 
 ## Dracula, MesloLGS NF e Powerlevel10k
 
-O script faz backup do `settings.json` do Windows Terminal e aplica Dracula somente ao perfil Arch. No perfil de trabalho, ele tambem baixa e verifica as quatro variantes oficiais da fonte em `%USERPROFILE%\Downloads\MesloLGS-NF`, abre a pasta e aguarda a instalacao manual. Depois, orienta a selecionar `MesloLGS NF` e opacidade de `80%` na aparencia do perfil Arch; essas duas preferencias nao sao alteradas automaticamente.
+Nos dois perfis, o bootstrap baixa e verifica as quatro variantes oficiais da MesloLGS NF em `%USERPROFILE%\Downloads\MesloLGS-NF`. Depois abre a pasta e aguarda a instalacao manual.
 
-Os downloads usam uma revisao fixa do repositorio `romkatv/powerlevel10k-media` e cada arquivo e validado por SHA-256 antes de ser disponibilizado para instalacao.
+Em seguida, orienta a configurar manualmente no perfil Arch do Windows Terminal:
+
+- Font face: `MesloLGS NF`
+- Background opacity: `80%`
+
+O script faz backup do `settings.json` e aplica automaticamente o esquema Dracula apenas ao perfil Arch. Os downloads da fonte usam uma revisao fixa do repositorio `romkatv/powerlevel10k-media` e validacao SHA-256.
 
 ## Seguranca para repositorio publico
 
-- `.bootstrap-state.json`, `config.local.psd1` e logs sao ignorados pelo Git.
+- Estados, selecao de perfil, configuracao local e logs sao ignorados pelo Git.
 - Nao ha senhas, tokens, chaves privadas ou chaves publicas pessoais nos arquivos versionados.
 - Os aplicativos automaticos usam IDs exatos do catalogo WinGet.
 - Bitwarden deve ser o build desktop standalone; o build da Microsoft Store nao oferece Windows Hello.
-- O restore do Playnite mostra o backup encontrado e exige confirmacao antes de alterar os dados.
-- O driver NVIDIA permanece manual, pois nao existe pacote oficial do Game Ready Driver no catalogo comunitario do WinGet.
-- O Win-Debloat-Tools foi arquivado em outubro de 2025. Revise os riscos e cada tweak antes de usa-lo.
+- O restore do Playnite mostra o backup e exige confirmacao antes de alterar os dados.
+- O driver NVIDIA permanece manual porque nao existe pacote oficial do Game Ready Driver no catalogo comunitario do WinGet.
+- O Win-Debloat-Tools foi arquivado em outubro de 2025. Revise os riscos e cada ajuste antes de usa-lo.
 
-Antes de publicar, confira o que sera enviado:
+Antes de publicar, confira:
 
 ```powershell
 git status
@@ -175,6 +173,7 @@ git diff --cached
 - [WinGet install](https://learn.microsoft.com/windows/package-manager/winget/install)
 - [Bitwarden: Windows Hello](https://bitwarden.com/help/biometrics/)
 - [Bitwarden SSH Agent](https://bitwarden.com/help/ssh-agent/)
+- [MesloLGS NF para Powerlevel10k](https://github.com/romkatv/powerlevel10k/blob/master/font.md)
 - [Backup e restore do Playnite](https://api.playnite.link/docs/manual/library/backup.html)
 - [NVIDIA App](https://www.nvidia.com/software/nvidia-app/)
 - [Win-Debloat-Tools arquivado](https://github.com/LeDragoX/Win-Debloat-Tools)
