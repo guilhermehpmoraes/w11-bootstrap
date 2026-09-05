@@ -523,6 +523,60 @@ function Get-WindowsTerminalSettingsPath {
     return $null
 }
 
+function Download-MesloLgsNfFonts {
+    $fontDirectory = Join-Path $env:USERPROFILE 'Downloads\MesloLGS-NF'
+    New-Item -ItemType Directory -Path $fontDirectory -Force | Out-Null
+
+    $sourceRevision = '145eb9fbc2f42ee408dacd9b22d8e6e0e553f83d'
+    $sourceRoot = "https://raw.githubusercontent.com/romkatv/powerlevel10k-media/$sourceRevision"
+    $fonts = @(
+        @{ Name = 'MesloLGS NF Regular.ttf';     UrlName = 'MesloLGS%20NF%20Regular.ttf';     Sha256 = 'd97946186e97f8d7c0139e8983abf40a1d2d086924f2c5dbf1c29bd8f2c6e57d' }
+        @{ Name = 'MesloLGS NF Bold.ttf';        UrlName = 'MesloLGS%20NF%20Bold.ttf';        Sha256 = 'b6c0199cf7c7483c8343ea020658925e6de0aeb318b89908152fcb4d19226003' }
+        @{ Name = 'MesloLGS NF Italic.ttf';      UrlName = 'MesloLGS%20NF%20Italic.ttf';      Sha256 = '6f357bcbe2597704e157a915625928bca38364a89c22a4ac36e7a116dcd392ef' }
+        @{ Name = 'MesloLGS NF Bold Italic.ttf'; UrlName = 'MesloLGS%20NF%20Bold%20Italic.ttf'; Sha256 = '56b4131adecec052c4b324efb818dd326d586dbc316fc68f98f1cae2eb8d1220' }
+    )
+
+    foreach ($font in $fonts) {
+        $destination = Join-Path $fontDirectory ([string]$font.Name)
+        if (Test-Path -LiteralPath $destination) {
+            $currentHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($currentHash -eq [string]$font.Sha256) {
+                Write-Ok "$($font.Name) ja foi baixada e verificada."
+                continue
+            }
+            Write-Warn "$($font.Name) existe, mas o hash nao confere; baixando novamente."
+        }
+
+        $temporary = "$destination.download"
+        try {
+            Invoke-WebRequest -Uri "$sourceRoot/$($font.UrlName)" -OutFile $temporary -UseBasicParsing
+            $downloadHash = (Get-FileHash -LiteralPath $temporary -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($downloadHash -ne [string]$font.Sha256) {
+                throw "Hash SHA-256 inesperado para $($font.Name)."
+            }
+            Move-Item -LiteralPath $temporary -Destination $destination -Force
+            Write-Ok "$($font.Name) baixada e verificada."
+        }
+        finally {
+            if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
+        }
+    }
+
+    Start-Process -FilePath $fontDirectory | Out-Null
+    Wait-ManualConfirmation @'
+Na pasta aberta, selecione os quatro arquivos MesloLGS NF, clique com o botao direito e instale as fontes.
+Se necessario, use Mostrar mais opcoes > Instalar para todos os usuarios.
+'@
+
+    try { Start-Process 'wt.exe' | Out-Null } catch { Write-Warn 'Abra o Windows Terminal manualmente.' }
+    Wait-ManualConfirmation @'
+No Windows Terminal, abra Settings > Profiles > Arch > Appearance:
+  - Font face: MesloLGS NF
+  - Background opacity: 80%
+Salve as configuracoes e feche todas as janelas do Windows Terminal.
+'@
+}
+
 function Set-WindowsTerminalDracula {
     $settingsPath = Get-WindowsTerminalSettingsPath
     if (-not $settingsPath) {
@@ -578,7 +632,7 @@ function Invoke-FinalChecks {
     if ($pwsh) { & $pwsh.Source -NoProfile -Command '$PSVersionTable.PSVersion.ToString()' } else { Write-Warn 'pwsh.exe nao encontrado.' }
     Write-Info 'WSL:'
     & wsl.exe --list --verbose
-    & wsl.exe -d $distribution -u $username -- zsh -lc 'printf "user=%s shell=%s lang=%s\n" "$USER" "$SHELL" "$LANG"; command -v yay; command -v stow'
+    & wsl.exe -d $distribution -u $username -- zsh -lc 'printf "user=%s shell=%s lang=%s\n" "$USER" "$SHELL" "$LANG"; command -v yay; command -v stow; command -v neofetch'
     Write-Info 'Bitwarden SSH Agent no WSL:'
     & wsl.exe -d $distribution -u $username -- systemctl --user --no-pager --full status 'bitwarden-ssh-agent.service'
     & wsl.exe -d $distribution -u $username -- zsh -lc 'ssh-add -l'
@@ -649,6 +703,7 @@ if (Test-Phase 'WSL') {
 }
 
 if (Test-Phase 'Final') {
+    Invoke-Step 'final.meslo-font' 'Baixar e preparar a fonte MesloLGS NF' { Download-MesloLgsNfFonts }
     Invoke-Step 'final.dracula' 'Aplicar Dracula ao perfil Arch no Windows Terminal' { Set-WindowsTerminalDracula }
     Invoke-Step 'final.checks' 'Executar verificacoes finais' { Invoke-FinalChecks }
 }

@@ -15,6 +15,7 @@
             'zsh-syntax-highlighting'
             'ttf-meslo-nerd-font-powerlevel10k'
             'asdf-vm'
+            'neofetch'
             'gitflow-cjs'
         )
         # O yay continua rodando como usuario comum; apenas pacman recebe esta excecao.

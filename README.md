@@ -74,7 +74,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\bootstrap.ps1
 ```
 
-O fluxo e semelhante ao pessoal, mas nao instala jogos, launchers, Google Drive, Playnite, NVIDIA, Afterburner ou ferramentas de overlay. O ambiente WSL mantem Zsh/Powerlevel10k, autosuggestions, syntax highlighting, asdf, gitflow, dotfiles, Stow e o bridge SSH do Bitwarden.
+O fluxo e semelhante ao pessoal, mas nao instala jogos, launchers, Google Drive, Playnite, NVIDIA, Afterburner ou ferramentas de overlay. O ambiente WSL mantem Zsh/Powerlevel10k, autosuggestions, syntax highlighting, asdf, neofetch, gitflow, dotfiles, Stow e o bridge SSH do Bitwarden.
 
 Durante a configuracao dos dotfiles, o perfil de trabalho pergunta qual conta GitHub usar:
 
@@ -145,9 +145,11 @@ O bridge entre o Bitwarden no Windows e o WSL usa `albertony.npiperelay`, `socat
 
 O servico e iniciado somente depois que o primeiro shell WSL importa `WSL_INTEROP`, necessario para executar o `npiperelay.exe`. Um wrapper Linux separado evita problemas quando o nome do usuario Windows possui espacos. O bootstrap testa primeiro `ssh-add -l` no Windows e depois tenta a bridge no WSL por ate dez segundos. A janela de autorizacao do Bitwarden depende da opcao **Ask for authorization when using SSH agent**; se estiver configurada como `Never` ou ja autorizada ate o cofre ser bloqueado, nenhuma janela adicional aparecera.
 
-## Dracula e Powerlevel10k
+## Dracula, MesloLGS NF e Powerlevel10k
 
-O script faz backup do `settings.json` do Windows Terminal e aplica Dracula somente ao perfil Arch. A fonte instalada dentro do WSL nao e registrada automaticamente no Windows. Se os icones do Powerlevel10k ficarem quebrados, instale `MesloLGS NF` no Windows e selecione-a no perfil Arch.
+O script faz backup do `settings.json` do Windows Terminal e aplica Dracula somente ao perfil Arch. No perfil de trabalho, ele tambem baixa e verifica as quatro variantes oficiais da fonte em `%USERPROFILE%\Downloads\MesloLGS-NF`, abre a pasta e aguarda a instalacao manual. Depois, orienta a selecionar `MesloLGS NF` e opacidade de `80%` na aparencia do perfil Arch; essas duas preferencias nao sao alteradas automaticamente.
+
+Os downloads usam uma revisao fixa do repositorio `romkatv/powerlevel10k-media` e cada arquivo e validado por SHA-256 antes de ser disponibilizado para instalacao.
 
 ## Seguranca para repositorio publico
 
