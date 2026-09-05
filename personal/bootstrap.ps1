@@ -505,6 +505,18 @@ function Get-NpiperelayPath {
     return $null
 }
 
+function Convert-WindowsFilePathToWsl {
+    param([string] $Path, [string] $Distribution, [string] $LinuxUser)
+    $resolvedPath = (Resolve-Path -LiteralPath $Path).Path
+    $windowsDirectory = Split-Path -Parent $resolvedPath
+    $fileName = Split-Path -Leaf $resolvedPath
+    $wslDirectory = & wsl.exe -d $Distribution -u $LinuxUser --cd $windowsDirectory -- pwd -P
+    if ($LASTEXITCODE -ne 0) { throw "Nao foi possivel converter o diretorio de '$resolvedPath' para WSL." }
+    $wslDirectory = (($wslDirectory -replace "`0", '') | Select-Object -First 1).Trim().TrimEnd('/')
+    if ([string]::IsNullOrWhiteSpace($wslDirectory)) { throw 'O WSL retornou um diretorio vazio.' }
+    return "$wslDirectory/$fileName"
+}
+
 function Configure-BitwardenWslBridge {
     if (-not [bool]$Config.Wsl.ConfigureBitwardenSshBridge) {
         Write-Info 'Bridge Bitwarden/WSL desabilitado no config.'
@@ -517,9 +529,7 @@ function Configure-BitwardenWslBridge {
 
     $distribution = [string]$Config.Wsl.Distribution
     $username = Assert-WslUsername
-    $wslPath = (& wsl.exe -d $distribution -u $username -- wslpath -u $npiperelay)
-    if ($LASTEXITCODE -ne 0) { throw 'Nao foi possivel converter o caminho do npiperelay para WSL.' }
-    $wslPath = (($wslPath -replace "`0", '') | Select-Object -First 1).Trim()
+    $wslPath = Convert-WindowsFilePathToWsl -Path $npiperelay -Distribution $distribution -LinuxUser $username
 
     Invoke-WslBootstrapScript 'root' @('bridge', $username, $wslPath)
     Invoke-Native wsl.exe @('--terminate', $distribution)
@@ -753,12 +763,12 @@ if (Test-Phase 'WSL') {
         Configure-WslPasswords
     }
 
-    Invoke-Step 'wsl.environment' 'Instalar yay, ambiente Zsh e aplicar dotfiles' {
-        Configure-WslUserEnvironment
-    }
-
     Invoke-Step 'wsl.bitwarden-bridge' 'Configurar SSH Agent Bitwarden no WSL' {
         Configure-BitwardenWslBridge
+    }
+
+    Invoke-Step 'wsl.environment' 'Instalar yay, ambiente Zsh e aplicar dotfiles' {
+        Configure-WslUserEnvironment
     }
 
     Invoke-Step 'wsl.git-signing' 'Configurar assinatura Git com chave SSH' {

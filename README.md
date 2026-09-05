@@ -59,8 +59,8 @@ Ordem geral:
 3. Firefox, Google Drive, Discord, Notion, Steam, Playnite, VS Code, Windows Terminal e Afterburner.
 4. Restore do backup `.zip` do Playnite sincronizado pelo Google Drive.
 5. NVIDIA App e Game Ready Driver como etapa manual pelo site oficial.
-6. Arch no WSL2, usuario, locale, yay, Zsh, dotfiles e Stow.
-7. Bridge do SSH Agent do Bitwarden, assinatura Git, Dracula e verificacoes finais.
+6. Arch no WSL2, usuario, locale e bridge do SSH Agent do Bitwarden.
+7. Yay, Zsh, dotfiles via SSH, Stow, assinatura Git, Dracula e verificacoes finais.
 
 ## Executar o bootstrap de trabalho
 
@@ -82,6 +82,8 @@ Durante a configuracao dos dotfiles, o perfil de trabalho pergunta qual conta Gi
 - **Trabalho:** remove somente o link, preserva um backup e cria um `~/.gitconfig` local. Esse arquivo inclui as configuracoes pessoais como base, mas sobrescreve `user.name`, `user.email` e a assinatura com os dados corporativos. Ate a chave corporativa ser informada, a assinatura automatica fica desativada para impedir o uso acidental da chave pessoal. Nenhuma alteracao e escrita ou enviada ao repositorio pessoal de dotfiles.
 
 A escolha configura a autoria dos commits. A autenticacao no GitHub continua usando as chaves disponibilizadas pelo SSH Agent do Bitwarden; a chave corporativa precisa estar cadastrada na conta de trabalho.
+
+O repositorio de dotfiles usa SSH por padrao (`git@github.com:...`), portanto o bridge do Bitwarden e configurado antes do clone. Isso permite acessar repositorios privados sem senha ou token. Se existir um `config.local.psd1` antigo com URL `https://github.com/...`, troque apenas `DotfilesRepository` pela URL SSH. No notebook restrito a conta corporativa, essa conta precisa ter permissao de leitura no repositorio; caso isso nao seja permitido pela empresa, use um repositorio separado e sanitizado para o trabalho.
 
 O `OpenTerminalHere.cmd` usa o Windows PowerShell que ja acompanha o Windows 11 para abrir uma nova janela elevada na pasta correta. Ele aplica `ExecutionPolicy Bypass` somente a esse processo, executa o bootstrap e mantem a janela aberta para leitura do resultado.
 

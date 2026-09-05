@@ -6,7 +6,7 @@
         Username = ''
         Locale = 'en_US.UTF-8'
         ExtraLocale = 'pt_BR.UTF-8'
-        DotfilesRepository = 'https://github.com/guilhermehpmoraes/dotfiles.git'
+        DotfilesRepository = 'git@github.com:guilhermehpmoraes/dotfiles.git'
         # O bootstrap perguntara se o pacote git deve permanecer ligado ou virar uma excecao local de trabalho.
         StowPackages = @('zsh', 'p10k', 'git', 'ssh')
         EnvironmentPackages = @(

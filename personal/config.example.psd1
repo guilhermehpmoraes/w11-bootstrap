@@ -7,7 +7,7 @@
         Username = ''
         Locale = 'en_US.UTF-8'
         ExtraLocale = 'pt_BR.UTF-8'
-        DotfilesRepository = 'https://github.com/guilhermehpmoraes/dotfiles.git'
+        DotfilesRepository = 'git@github.com:guilhermehpmoraes/dotfiles.git'
         StowPackages = @('zsh', 'p10k', 'git', 'ssh')
         EnvironmentPackages = @(
             'zsh'

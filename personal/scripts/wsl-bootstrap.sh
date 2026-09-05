@@ -134,18 +134,27 @@ user_phase() {
   fi
 
   log "Aplicando dotfiles"
-  if [[ ! "$dotfiles_url" =~ ^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(\.git)?$ ]]; then
-    die "Use uma URL HTTPS publica do GitHub para os dotfiles."
+  if [[ ! "$dotfiles_url" =~ ^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(\.git)?$ ]] && \
+     [[ ! "$dotfiles_url" =~ ^git@github\.com:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(\.git)?$ ]]; then
+    die "Use uma URL HTTPS ou SSH valida do GitHub para os dotfiles."
+  fi
+
+  if [[ -d "$HOME/dotfiles" && ! -d "$HOME/dotfiles/.git" ]] && \
+     [[ -z "$(ls -A "$HOME/dotfiles")" ]]; then
+    rmdir -- "$HOME/dotfiles"
   fi
 
   if [[ -d "$HOME/dotfiles/.git" ]]; then
-    if ! git -C "$HOME/dotfiles" pull --ff-only; then
+    git -C "$HOME/dotfiles" remote set-url origin "$dotfiles_url"
+    if ! GIT_TERMINAL_PROMPT=0 git -C "$HOME/dotfiles" pull --ff-only; then
       warn "Nao foi possivel atualizar os dotfiles sem merge. Mantendo o checkout atual."
     fi
   elif [[ -e "$HOME/dotfiles" ]]; then
     die "$HOME/dotfiles ja existe, mas nao e um repositorio Git."
   else
-    git clone "$dotfiles_url" "$HOME/dotfiles"
+    if ! GIT_TERMINAL_PROMPT=0 git clone "$dotfiles_url" "$HOME/dotfiles"; then
+      die "Falha ao clonar os dotfiles. Para repositorio privado, use a URL SSH e confirme que o SSH Agent tem uma chave com acesso."
+    fi
   fi
 
   local backup_dir="$HOME/.bootstrap-backup/$(date +%Y%m%d-%H%M%S)"
