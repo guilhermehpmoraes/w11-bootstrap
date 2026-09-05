@@ -143,6 +143,8 @@ PasswordlessPacman = $false
 
 O bridge entre o Bitwarden no Windows e o WSL usa `albertony.npiperelay`, `socat` e um unico servico de usuario do systemd. O socket Linux fica em `~/.ssh/agent.sock`.
 
+O servico e iniciado somente depois que o primeiro shell WSL importa `WSL_INTEROP`, necessario para executar o `npiperelay.exe`. Um wrapper Linux separado evita problemas quando o nome do usuario Windows possui espacos. O bootstrap testa primeiro `ssh-add -l` no Windows e depois tenta a bridge no WSL por ate dez segundos. A janela de autorizacao do Bitwarden depende da opcao **Ask for authorization when using SSH agent**; se estiver configurada como `Never` ou ja autorizada ate o cofre ser bloqueado, nenhuma janela adicional aparecera.
+
 ## Dracula e Powerlevel10k
 
 O script faz backup do `settings.json` do Windows Terminal e aplica Dracula somente ao perfil Arch. A fonte instalada dentro do WSL nao e registrada automaticamente no Windows. Se os icones do Powerlevel10k ficarem quebrados, instale `MesloLGS NF` no Windows e selecione-a no perfil Arch.

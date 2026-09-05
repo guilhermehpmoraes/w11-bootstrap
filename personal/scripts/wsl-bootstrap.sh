@@ -106,6 +106,7 @@ user_phase() {
   IFS=',' read -r -a environment_packages <<< "$packages_csv"
 
   [[ "$(id -u)" -ne 0 ]] || die "A fase de usuario nao deve ser executada como root."
+  export SSH_AUTH_SOCK="$HOME/.ssh/agent.sock"
 
   log "Instalando yay a partir do codigo-fonte"
   if ! command -v yay >/dev/null 2>&1; then
@@ -193,9 +194,15 @@ bridge_phase() {
   {
     printf '%s\n' '#!/usr/bin/env bash' 'set -Eeuo pipefail'
     printf 'NPIPERELAY=%s\n' "$escaped_npiperelay"
+    printf '%s\n' 'exec "$NPIPERELAY" -ei -s //./pipe/openssh-ssh-agent'
+  } > /usr/local/bin/bitwarden-ssh-relay-client
+  chmod 0755 /usr/local/bin/bitwarden-ssh-relay-client
+
+  {
+    printf '%s\n' '#!/usr/bin/env bash' 'set -Eeuo pipefail'
     printf '%s\n' \
       'SOCK="${HOME}/.ssh/agent.sock"' \
-      'exec /usr/bin/socat "UNIX-LISTEN:${SOCK},fork,unlink-early,mode=600,unlink-close" "EXEC:\"${NPIPERELAY}\" -ei -s //./pipe/openssh-ssh-agent,nofork"'
+      'exec /usr/bin/socat "UNIX-LISTEN:${SOCK},fork,unlink-early,mode=600,unlink-close" "EXEC:/usr/local/bin/bitwarden-ssh-relay-client,nofork"'
   } > /usr/local/bin/bitwarden-ssh-relay
   chmod 0755 /usr/local/bin/bitwarden-ssh-relay
 
@@ -219,20 +226,21 @@ bridge_phase() {
   install -d -m 0700 -o "$username" -g "$username" "/home/$username/.ssh"
 
   touch /etc/zsh/zshenv
-  if ! grep -q 'BEGIN windows-bootstrap Bitwarden SSH' /etc/zsh/zshenv; then
-    {
-      printf '\n%s\n' '# BEGIN windows-bootstrap Bitwarden SSH'
-      printf '%s\n' 'if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then'
-      printf '%s\n' '  export SSH_AUTH_SOCK="$HOME/.ssh/agent.sock"'
-      printf '%s\n' '  systemctl --user import-environment WSL_INTEROP WSL_DISTRO_NAME >/dev/null 2>&1 || true'
-      printf '%s\n' '  systemctl --user start bitwarden-ssh-agent.service >/dev/null 2>&1 || true'
-      printf '%s\n' 'fi'
-      printf '%s\n' '# END windows-bootstrap Bitwarden SSH'
-    } >> /etc/zsh/zshenv
-  fi
+  sed -i '/^# BEGIN windows-bootstrap Bitwarden SSH$/,/^# END windows-bootstrap Bitwarden SSH$/d' /etc/zsh/zshenv
+  {
+    printf '\n%s\n' '# BEGIN windows-bootstrap Bitwarden SSH'
+    printf '%s\n' 'if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then'
+    printf '%s\n' '  export SSH_AUTH_SOCK="$HOME/.ssh/agent.sock"'
+    printf '%s\n' '  systemctl --user import-environment WSL_INTEROP WSL_DISTRO_NAME >/dev/null 2>&1 || true'
+    printf '%s\n' '  if ! systemctl --user is-active --quiet bitwarden-ssh-agent.service; then'
+    printf '%s\n' '    systemctl --user start bitwarden-ssh-agent.service >/dev/null 2>&1 || true'
+    printf '%s\n' '  fi'
+    printf '%s\n' 'fi'
+    printf '%s\n' '# END windows-bootstrap Bitwarden SSH'
+  } >> /etc/zsh/zshenv
 
-  systemctl daemon-reload
-  systemctl --global enable bitwarden-ssh-agent.service
+  # O servico precisa iniciar depois que WSL_INTEROP for importado pelo primeiro shell.
+  systemctl --global disable bitwarden-ssh-agent.service >/dev/null 2>&1 || true
 }
 
 case "${1:-}" in

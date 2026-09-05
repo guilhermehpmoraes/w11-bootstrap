@@ -542,11 +542,35 @@ function Configure-BitwardenWslBridge {
     Invoke-Native wsl.exe @('--terminate', $distribution)
 
     Start-AppIfKnown 'Bitwarden'
-    Wait-ManualConfirmation 'Desbloqueie o Bitwarden. Depois confirme para testar o SSH Agent dentro do WSL.'
-    & wsl.exe -d $distribution -u $username -- zsh -lc 'ssh-add -l'
-    if ($LASTEXITCODE -ne 0) {
-        throw 'O WSL nao conseguiu listar as chaves. Reinicie o Bitwarden e confira: systemctl --user status bitwarden-ssh-agent'
+    Wait-ManualConfirmation 'Desbloqueie o Bitwarden, confirme que Settings > SSH Agent esta ativado e continue. A autorizacao pode aparecer durante o teste, conforme a preferencia do Bitwarden.'
+
+    $windowsSshAdd = Get-Command ssh-add.exe -ErrorAction SilentlyContinue
+    if ($windowsSshAdd) {
+        $windowsAgentOutput = @(& $windowsSshAdd.Source -l 2>&1)
+        if ($LASTEXITCODE -ne 0) {
+            throw 'O SSH Agent do Bitwarden nao respondeu no Windows. Em Settings, ative SSH Agent, confira se ha chaves SSH no cofre e reinicie o Bitwarden.'
+        }
+        Write-Info 'Bitwarden SSH Agent respondeu no Windows.'
+        $windowsAgentOutput | ForEach-Object { Write-Host $_ }
     }
+    else {
+        Write-Warn 'ssh-add.exe do Windows nao foi encontrado; pulando o teste direto do agente Windows.'
+    }
+
+    $wslAgentOutput = @()
+    for ($attempt = 1; $attempt -le 10; $attempt++) {
+        $wslAgentOutput = @(& wsl.exe -d $distribution -u $username -- zsh -lc 'ssh-add -l' 2>&1)
+        if ($LASTEXITCODE -eq 0) {
+            Write-Info 'Bitwarden SSH Agent respondeu dentro do WSL.'
+            $wslAgentOutput | ForEach-Object { Write-Host $_ }
+            return
+        }
+        Start-Sleep -Seconds 1
+    }
+
+    & wsl.exe -d $distribution -u $username -- systemctl --user --no-pager --full status 'bitwarden-ssh-agent.service'
+    $lastAgentError = ($wslAgentOutput | Out-String).Trim()
+    throw "A bridge abriu o socket, mas nao conseguiu falar com o Bitwarden. Ultimo retorno: $lastAgentError"
 }
 
 function Configure-GitSigning {
