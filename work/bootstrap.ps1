@@ -366,6 +366,44 @@ function Configure-WslUserEnvironment {
     Invoke-Native wsl.exe @('--terminate', $distribution)
 }
 
+function Configure-WorkGitIdentity {
+    $distribution = [string]$Config.Wsl.Distribution
+    $username = Assert-WslUsername
+    $choice = Read-Choice 'Qual conta GitHub deve ser usada neste notebook?' ([ordered]@{
+        P = 'Pessoal: manter o .gitconfig exatamente como esta nos dotfiles'
+        T = 'Trabalho: criar uma excecao local sem alterar o repositorio de dotfiles'
+    })
+
+    if ($choice -eq 'P') {
+        Invoke-WslBootstrapScript $username @('git-identity', 'dotfiles')
+        $script:State.Data.WorkGitIdentityMode = 'dotfiles'
+        Save-State
+        Write-Ok 'O .gitconfig pessoal continuara sendo gerenciado pelos dotfiles.'
+        return
+    }
+
+    $gitName = ''
+    while ([string]::IsNullOrWhiteSpace($gitName) -or $gitName -match '[\x00-\x1F]') {
+        $gitName = (Read-Host 'Nome para autoria dos commits da conta de trabalho').Trim()
+        if ([string]::IsNullOrWhiteSpace($gitName) -or $gitName -match '[\x00-\x1F]') {
+            Write-Warn 'Informe um nome valido em uma unica linha.'
+        }
+    }
+
+    $gitEmail = ''
+    while ($gitEmail -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') {
+        $gitEmail = (Read-Host 'E-mail da conta GitHub de trabalho').Trim()
+        if ($gitEmail -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') {
+            Write-Warn 'Informe um e-mail valido.'
+        }
+    }
+
+    Invoke-WslBootstrapScript $username @('git-identity', 'work', $gitName, $gitEmail)
+    $script:State.Data.WorkGitIdentityMode = 'work'
+    Save-State
+    Write-Ok 'Excecao local criada. O repositorio de dotfiles nao foi alterado.'
+}
+
 function Get-NpiperelayPath {
     $command = Get-Command npiperelay.exe -ErrorAction SilentlyContinue
     if ($command) { return $command.Source }
@@ -403,6 +441,20 @@ function Configure-BitwardenWslBridge {
 function Configure-GitSigning {
     $distribution = [string]$Config.Wsl.Distribution
     $username = Assert-WslUsername
+
+    if (-not $script:State.Data.ContainsKey('WorkGitIdentityMode')) {
+        throw [OperationCanceledException]::new('Escolha primeiro qual conta GitHub sera usada neste notebook.')
+    }
+
+    if ([string]$script:State.Data.WorkGitIdentityMode -eq 'dotfiles') {
+        Write-Info 'Mantendo identidade e assinatura definidas no .gitconfig dos dotfiles, sem alteracoes.'
+        & wsl.exe -d $distribution -u $username -- git config --global --get user.email
+        if ($LASTEXITCODE -ne 0) { Write-Warn 'Os dotfiles nao informaram user.email; configure-o antes de criar commits.' }
+        & wsl.exe -d $distribution -u $username -- git config --global --get user.signingkey
+        if ($LASTEXITCODE -ne 0) { Write-Warn 'Os dotfiles nao informaram user.signingkey; commits podem ficar sem assinatura.' }
+        return
+    }
+
     $choice = Read-Choice 'Configurar assinatura SSH automatica de commits?' ([ordered]@{ S = 'Sim'; N = 'Nao, deixar pendente' })
     if ($choice -eq 'N') { throw [OperationCanceledException]::new('Assinatura deixada para depois.') }
 
@@ -410,14 +462,14 @@ function Configure-GitSigning {
     if ($publicKey -notmatch '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-[^ ]+) [A-Za-z0-9+/=]+(?: .*)?$' -or $publicKey.Contains("`n")) {
         throw 'Formato invalido. Nunca cole a chave privada.'
     }
-    Invoke-Native wsl.exe @('-d', $distribution, '-u', 'root', '--', 'git', 'config', '--system', 'gpg.format', 'ssh')
-    Invoke-Native wsl.exe @('-d', $distribution, '-u', 'root', '--', 'git', 'config', '--system', 'user.signingkey', $publicKey)
-    Invoke-Native wsl.exe @('-d', $distribution, '-u', 'root', '--', 'git', 'config', '--system', 'commit.gpgsign', 'true')
+    Invoke-WslBootstrapScript $username @('git-work-signing', $publicKey)
     Wait-ManualConfirmation @'
 Cadastre a mesma chave PUBLICA no provedor Git da empresa como Signing Key.
 Se a empresa usa GitHub e ela ja estiver cadastrada, apenas confirme.
 '@
-    & wsl.exe -d $distribution -u $username -- zsh -lc 'git config --get gpg.format && git config --get commit.gpgsign'
+    & wsl.exe -d $distribution -u $username -- git config --global --get user.email
+    & wsl.exe -d $distribution -u $username -- git config --global --get gpg.format
+    & wsl.exe -d $distribution -u $username -- git config --global --get commit.gpgsign
 }
 
 function Get-WindowsTerminalSettingsPath {
@@ -549,6 +601,7 @@ if (Test-Phase 'WSL') {
     Invoke-Step 'wsl.base' 'Configurar locale, pacotes-base, usuario e sudo' { Configure-WslBase }
     Invoke-Step 'wsl.passwords' 'Definir senhas do root e usuario WSL' { Configure-WslPasswords }
     Invoke-Step 'wsl.environment' 'Instalar yay, Zsh e aplicar dotfiles' { Configure-WslUserEnvironment }
+    Invoke-Step 'wsl.git-identity' 'Escolher conta GitHub e configurar .gitconfig' { Configure-WorkGitIdentity }
     Invoke-Step 'wsl.bitwarden' 'Configurar SSH Agent Bitwarden no WSL' { Configure-BitwardenWslBridge }
     Invoke-Step 'wsl.git-signing' 'Configurar assinatura Git SSH de trabalho' { Configure-GitSigning }
 }

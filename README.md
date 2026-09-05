@@ -76,13 +76,20 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 O fluxo e semelhante ao pessoal, mas nao instala jogos, launchers, Google Drive, Playnite, NVIDIA, Afterburner ou ferramentas de overlay. O ambiente WSL mantem Zsh/Powerlevel10k, autosuggestions, syntax highlighting, asdf, gitflow, dotfiles, Stow e o bridge SSH do Bitwarden.
 
+Durante a configuracao dos dotfiles, o perfil de trabalho pergunta qual conta GitHub usar:
+
+- **Pessoal:** mantem `~/.gitconfig` como link gerenciado pelo pacote `git` dos dotfiles.
+- **Trabalho:** remove somente o link, preserva um backup e cria um `~/.gitconfig` local. Esse arquivo inclui as configuracoes pessoais como base, mas sobrescreve `user.name`, `user.email` e a assinatura com os dados corporativos. Ate a chave corporativa ser informada, a assinatura automatica fica desativada para impedir o uso acidental da chave pessoal. Nenhuma alteracao e escrita ou enviada ao repositorio pessoal de dotfiles.
+
+A escolha configura a autoria dos commits. A autenticacao no GitHub continua usando as chaves disponibilizadas pelo SSH Agent do Bitwarden; a chave corporativa precisa estar cadastrada na conta de trabalho.
+
 O `OpenTerminalHere.cmd` usa o Windows PowerShell que ja acompanha o Windows 11 para abrir uma nova janela elevada na pasta correta. Ele aplica `ExecutionPolicy Bypass` somente a esse processo, executa o bootstrap e mantem a janela aberta para leitura do resultado.
 
 Antes do debloat em um notebook corporativo, obtenha autorizacao explicita. O script apenas pede confirmacao: ele nao baixa nem executa nenhuma ferramenta de debloat.
 
 ## Retomar ou executar uma fase
 
-Cada pasta cria seu proprio `.bootstrap-state.json`. Esse arquivo e ignorado pelo Git e registra somente etapas concluidas e o nome do usuario WSL; ele nao armazena senhas ou chaves.
+Cada pasta cria seu proprio `.bootstrap-state.json`. Esse arquivo e ignorado pelo Git e registra etapas concluidas, o nome do usuario WSL e, no perfil de trabalho, apenas se a identidade Git escolhida e pessoal ou corporativa. Ele nao armazena nome Git, e-mail, senhas ou chaves.
 
 Retomar:
 
