@@ -178,11 +178,19 @@ function Install-WinGetPackage {
     Assert-WinGet
     Write-Info "Validando $Name ($Id)..."
     Invoke-Native winget.exe @('show', '--id', $Id, '--exact', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')
-    Invoke-Native winget.exe @(
+    $arguments = @(
         'install', '--id', $Id, '--exact', '--source', 'winget',
         '--accept-source-agreements', '--accept-package-agreements',
         '--disable-interactivity', '--silent'
     )
+    & winget.exe @arguments
+    $code = $LASTEXITCODE
+    if ($code -eq -1978335189) {
+        # 0x8A15002B: APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE.
+        Write-Ok "$Name ja esta instalado e nao possui atualizacao disponivel."
+        return
+    }
+    if ($code -ne 0) { throw "winget.exe terminou com codigo $code." }
 }
 
 function Get-AppExecutable([string] $Name) {

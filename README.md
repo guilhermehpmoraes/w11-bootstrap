@@ -133,6 +133,8 @@ Antes de converter a distribuicao, o bootstrap consulta `wsl --list --verbose`. 
 
 Os scripts Bash sao executados diretamente pelo caminho montado no WSL. Isso evita que o pipeline do PowerShell acrescente `CRLF` e cause o erro `$'\r': command not found`, mesmo em clones feitos com conversao automatica de quebras de linha.
 
+Quando um aplicativo ja esta instalado e nao possui atualizacao, o WinGet pode retornar `0x8A15002B` (`No applicable update found`). Os dois bootstraps reconhecem esse resultado como sucesso e continuam normalmente.
+
 O `yay` sempre roda como usuario comum. A configuracao padrao libera sem senha somente `/usr/bin/pacman`, e nunca `NOPASSWD: ALL`. Isso pode ser desativado em `config.local.psd1`:
 
 ```powershell
