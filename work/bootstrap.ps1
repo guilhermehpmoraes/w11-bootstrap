@@ -274,9 +274,17 @@ function Assert-WslUsername {
 function Invoke-WslBootstrapScript {
     param([string] $LinuxUser, [string[]] $ScriptArguments)
     $distribution = [string]$Config.Wsl.Distribution
-    $scriptText = [IO.File]::ReadAllText($WslScriptPath)
-    $arguments = @('-d', $distribution, '-u', $LinuxUser, '--', 'bash', '-s', '--') + $ScriptArguments
-    $scriptText | & wsl.exe @arguments
+
+    # Enviar o conteudo pelo pipeline do PowerShell acrescenta CRLF ao final,
+    # mesmo quando o arquivo .sh esta em LF. O Bash interpreta esse CR como
+    # um comando extra ($'\r'), por isso usamos --cd e executamos o arquivo diretamente.
+    $scriptDirectory = Split-Path -Parent $WslScriptPath
+    $scriptName = Split-Path -Leaf $WslScriptPath
+    $arguments = @(
+        '-d', $distribution, '-u', $LinuxUser,
+        '--cd', $scriptDirectory, '--', 'bash', "./$scriptName"
+    ) + $ScriptArguments
+    & wsl.exe @arguments
     if ($LASTEXITCODE -ne 0) { throw "Bootstrap WSL terminou com codigo $LASTEXITCODE." }
 }
 

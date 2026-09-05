@@ -122,6 +122,8 @@ Os dois perfis usam a imagem oficial `archlinux`, configuram `en_US.UTF-8` e `pt
 
 Antes de converter a distribuicao, o bootstrap consulta `wsl --list --verbose`. Se ela ja estiver na versao 2, a conversao e ignorada; assim, a etapa pode ser retomada sem gerar o falso erro `WSL_E_VM_MODE_INVALID_STATE`.
 
+Os scripts Bash sao executados diretamente pelo caminho montado no WSL. Isso evita que o pipeline do PowerShell acrescente `CRLF` e cause o erro `$'\r': command not found`, mesmo em clones feitos com conversao automatica de quebras de linha.
+
 O `yay` sempre roda como usuario comum. A configuracao padrao libera sem senha somente `/usr/bin/pacman`, e nunca `NOPASSWD: ALL`. Isso pode ser desativado em `config.local.psd1`:
 
 ```powershell
