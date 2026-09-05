@@ -354,6 +354,21 @@ function Get-WslDistributions {
     return @($output | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })
 }
 
+function Get-WslDistributionVersion([string] $Distribution) {
+    $output = & wsl.exe --list --verbose 2>$null
+    if ($LASTEXITCODE -ne 0) { return $null }
+
+    $escapedName = [regex]::Escape($Distribution)
+    foreach ($line in @($output)) {
+        $clean = ($line -replace "`0", '').Trim()
+        if ($clean -match "^\*?\s*$escapedName\s+.*\s+([12])\s*$") {
+            return [int] $Matches[1]
+        }
+    }
+
+    return $null
+}
+
 function Assert-WslUsername {
     $username = [string]$Config.Wsl.Username
     if ([string]::IsNullOrWhiteSpace($username) -and $script:State.Data.ContainsKey('WslUsername')) {
@@ -398,7 +413,31 @@ function Install-WslArch {
         throw 'O Arch ainda nao aparece em wsl --list. Reinicie o Windows e execute o bootstrap novamente.'
     }
 
-    Invoke-Native wsl.exe @('--set-version', $distribution, '2')
+    $installedVersion = Get-WslDistributionVersion $distribution
+    if ($installedVersion -eq 2) {
+        Write-Ok "$distribution ja esta configurado como WSL2; conversao ignorada."
+    }
+    else {
+        # Uma distribuicao em execucao pode fazer o WSL retornar
+        # WSL_E_VM_MODE_INVALID_STATE durante a conversao.
+        & wsl.exe --terminate $distribution 2>$null
+
+        & wsl.exe --set-version $distribution 2
+        $conversionExitCode = $LASTEXITCODE
+        $confirmedVersion = Get-WslDistributionVersion $distribution
+
+        if ($confirmedVersion -ne 2) {
+            throw "Nao foi possivel configurar '$distribution' como WSL2 (codigo $conversionExitCode)."
+        }
+
+        if ($conversionExitCode -ne 0) {
+            Write-Warn "O WSL retornou o codigo $conversionExitCode, mas confirmou '$distribution' na versao 2."
+        }
+        else {
+            Write-Ok "$distribution foi configurado como WSL2."
+        }
+    }
+
     Invoke-Native wsl.exe @('-d', $distribution, '-u', 'root', '--', 'true')
 }
 

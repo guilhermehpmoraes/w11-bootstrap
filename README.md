@@ -120,6 +120,8 @@ notepad .\config.local.psd1
 
 Os dois perfis usam a imagem oficial `archlinux`, configuram `en_US.UTF-8` e `pt_BR.UTF-8`, criam o usuario, instalam yay e aplicam os pacotes Stow `zsh`, `p10k`, `git` e `ssh`.
 
+Antes de converter a distribuicao, o bootstrap consulta `wsl --list --verbose`. Se ela ja estiver na versao 2, a conversao e ignorada; assim, a etapa pode ser retomada sem gerar o falso erro `WSL_E_VM_MODE_INVALID_STATE`.
+
 O `yay` sempre roda como usuario comum. A configuracao padrao libera sem senha somente `/usr/bin/pacman`, e nunca `NOPASSWD: ALL`. Isso pode ser desativado em `config.local.psd1`:
 
 ```powershell
