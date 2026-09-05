@@ -26,7 +26,7 @@
         @{ Name = 'Bitwarden';        Id = 'Bitwarden.Bitwarden';        Login = $true  }
         @{ Name = 'Firefox';          Id = 'Mozilla.Firefox';            Login = $true  }
         @{ Name = 'Notion';           Id = 'Notion.Notion';              Login = $true  }
-        @{ Name = 'VS Code';          Id = 'Microsoft.VisualStudioCode'; Login = $false }
+        @{ Name = 'VS Code';          Id = 'Microsoft.VisualStudioCode'; Login = $true  }
         @{ Name = 'Windows Terminal'; Id = 'Microsoft.WindowsTerminal';  Login = $false }
     )
 }
