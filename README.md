@@ -15,11 +15,14 @@ Os dois scripts param nos pontos que exigem intervencao humana, como login, Wind
 windows-bootstrap/
 |-- README.md
 |-- .gitignore
+|-- .gitattributes
 |-- personal/
+|   |-- OpenTerminalHere.cmd
 |   |-- bootstrap.ps1
 |   |-- config.example.psd1
 |   `-- scripts/wsl-bootstrap.sh
 `-- work/
+    |-- OpenTerminalHere.cmd
     |-- bootstrap.ps1
     |-- config.example.psd1
     `-- scripts/wsl-bootstrap.sh
@@ -33,11 +36,15 @@ Cada perfil e autocontido. Execute o `bootstrap.ps1` de dentro da pasta correspo
 2. Baixe o ZIP deste repositorio ou clone-o.
 3. Escolha `personal/` ou `work/`.
 4. Opcionalmente, copie `config.example.psd1` para `config.local.psd1` e altere somente valores publicos, como nome do usuario WSL e URL dos dotfiles.
-5. Abra o **PowerShell como Administrador** na pasta escolhida.
+5. Na pasta escolhida, use um dos modos abaixo.
 
 O perfil de trabalho tambem pede confirmacao de que a politica da empresa permite instalar aplicativos, habilitar WSL2 e alterar o servico SSH Agent.
 
 ## Executar o bootstrap pessoal
+
+Modo simples: clique duas vezes em `personal\OpenTerminalHere.cmd`, confirme o UAC e aguarde o bootstrap iniciar.
+
+Modo manual:
 
 ```powershell
 cd .\personal
@@ -57,6 +64,10 @@ Ordem geral:
 
 ## Executar o bootstrap de trabalho
 
+Modo simples: clique duas vezes em `work\OpenTerminalHere.cmd`, confirme o UAC e aguarde o bootstrap iniciar.
+
+Modo manual:
+
 ```powershell
 cd .\work
 Set-ExecutionPolicy -Scope Process Bypass
@@ -64,6 +75,8 @@ Set-ExecutionPolicy -Scope Process Bypass
 ```
 
 O fluxo e semelhante ao pessoal, mas nao instala jogos, launchers, Google Drive, Playnite, NVIDIA, Afterburner ou ferramentas de overlay. O ambiente WSL mantem Zsh/Powerlevel10k, autosuggestions, syntax highlighting, asdf, gitflow, dotfiles, Stow e o bridge SSH do Bitwarden.
+
+O `OpenTerminalHere.cmd` usa o Windows PowerShell que ja acompanha o Windows 11 para abrir uma nova janela elevada na pasta correta. Ele aplica `ExecutionPolicy Bypass` somente a esse processo, executa o bootstrap e mantem a janela aberta para leitura do resultado.
 
 Antes do debloat em um notebook corporativo, obtenha autorizacao explicita. O script apenas pede confirmacao: ele nao baixa nem executa nenhuma ferramenta de debloat.
 
