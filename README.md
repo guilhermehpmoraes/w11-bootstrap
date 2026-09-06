@@ -6,8 +6,8 @@ Existe um unico script para os dois ambientes. A primeira tela pergunta qual per
 
 | Perfil | Aplicativos e configuracoes |
 | --- | --- |
-| Pessoal | PowerShell 7, Bitwarden, Firefox, Google Drive, Discord, Notion, Steam, Playnite com restore, VS Code, Windows Terminal/Dracula, MSI Afterburner, NVIDIA e Arch/WSL2 completo |
-| Trabalho | PowerShell 7, Bitwarden, Firefox, Notion, VS Code, Windows Terminal/Dracula e Arch/WSL2 completo |
+| Pessoal | PowerShell 7, WinRAR, Bitwarden, Firefox, WhatsApp, Google Remote Desktop, ChatGPT/Codex, Google Drive, Discord, Notion, Steam, Stremio, Playnite, VS Code, Windows Terminal/Dracula, MSI Afterburner, NVIDIA e Arch/WSL2 completo |
+| Trabalho | PowerShell 7, WinRAR, Bitwarden, Firefox, WhatsApp, Google Remote Desktop, ChatGPT/Codex, Notion, VS Code, Windows Terminal/Dracula e Arch/WSL2 completo |
 
 O script para nos pontos que exigem intervencao humana, como login, Windows Hello, instalacao da fonte, configuracao visual do Terminal, SSH Agent, reinicializacao e confirmacao do debloat. O progresso e salvo localmente.
 
@@ -48,16 +48,18 @@ O perfil de trabalho pede uma confirmacao adicional de que a politica da empresa
 ### Pessoal
 
 1. Valida Windows 11, debloat, WinGet e PowerShell 7.
-2. Instala Bitwarden primeiro e orienta login, Windows Hello e SSH Agent.
-3. Instala Firefox, Google Drive, Discord, Notion, Steam, Playnite, VS Code, Windows Terminal e MSI Afterburner.
-4. Restaura um backup `.zip` do Playnite sincronizado pelo Google Drive.
+2. Instala WinRAR e Bitwarden primeiro e orienta login, Windows Hello e SSH Agent.
+3. Instala Firefox, WhatsApp, ChatGPT/Codex, Google Drive, Discord, Notion, Steam, Stremio, Playnite, VS Code, Windows Terminal e MSI Afterburner; abre os aplicativos que exigem login.
+4. Abre o fluxo oficial do Google Remote Desktop para login, download do host e criacao do PIN.
 5. Orienta a instalacao manual da NVIDIA App e do Game Ready Driver quando uma GPU NVIDIA e detectada.
 6. Configura Arch/WSL2, locale, usuario, yay, Zsh, dotfiles, Stow e bridge SSH do Bitwarden.
 7. Configura assinatura Git, baixa a MesloLGS NF, aplica Dracula e executa as verificacoes finais.
 
 ### Trabalho
 
-O fluxo usa o mesmo motor, mas nao instala jogos, launchers, Google Drive, Playnite, NVIDIA, Afterburner ou ferramentas de overlay. O WSL mantem Zsh/Powerlevel10k, autosuggestions, syntax highlighting, asdf, neofetch, gitflow, dotfiles, Stow e o bridge SSH do Bitwarden.
+O fluxo usa o mesmo motor e inclui WinRAR, WhatsApp, Google Remote Desktop e o aplicativo unificado ChatGPT/Codex, mas nao instala jogos, launchers, Google Drive, Stremio, Playnite, NVIDIA, Afterburner ou ferramentas de overlay. O WSL mantem Zsh/Powerlevel10k, autosuggestions, syntax highlighting, asdf, neofetch, gitflow, dotfiles, Stow e o bridge SSH do Bitwarden.
+
+WhatsApp e ChatGPT sao instalados pelos IDs oficiais da Microsoft Store. O aplicativo atual do ChatGPT tambem inclui o Codex. Como o Google Remote Desktop exige vincular o host a uma conta e definir um PIN, o bootstrap abre o site oficial e aguarda a conclusao assistida.
 
 Durante a configuracao dos dotfiles, o perfil pergunta qual conta GitHub usar:
 
@@ -126,6 +128,8 @@ Antes de converter a distribuicao, o bootstrap consulta `wsl --list --verbose`. 
 
 O script Bash e executado diretamente pelo caminho montado no WSL. Isso evita que o pipeline do PowerShell acrescente `CRLF` e cause `$'\r': command not found`.
 
+Depois da instalacao, o bootstrap abre uma janela da distro sem usuario nem comando Linux e aguarda confirmacao. Nessa janela, o usuario acompanha o OOBE oficial do Arch, espera o prompt aparecer e entao sai do shell. Esse primeiro boot cria o keyring do `pacman`. Antes de atualizar os pacotes, a fase Linux tambem inicializa e popula o keyring de forma idempotente; isso recupera instalacoes que ja tenham parado com `Public keyring not found` ou `keyring is not writable`.
+
 Quando um aplicativo ja esta instalado e nao possui atualizacao, o WinGet pode retornar `0x8A15002B` (`No applicable update found`). O bootstrap reconhece esse retorno como sucesso.
 
 O `yay` sempre roda como usuario comum. A configuracao padrao libera sem senha somente `/usr/bin/pacman`, nunca `NOPASSWD: ALL`. Isso pode ser desativado no perfil desejado:
@@ -137,6 +141,8 @@ PasswordlessPacman = $false
 O bridge entre o Bitwarden no Windows e o WSL usa `albertony.npiperelay`, `socat` e um servico de usuario do systemd. O socket Linux fica em `~/.ssh/agent.sock`.
 
 O servico e iniciado depois que o primeiro shell WSL importa `WSL_INTEROP`, necessario para executar o `npiperelay.exe`. O bootstrap testa primeiro `ssh-add -l` no Windows e depois tenta a bridge no WSL por ate dez segundos. A janela de autorizacao depende da opcao **Ask for authorization when using SSH agent** do Bitwarden.
+
+O bootstrap tambem habilita explicitamente a interoperabilidade em `/etc/wsl.conf` e instala uma entrada persistente de `binfmt_misc` para `WSLInterop`. Isso recupera versoes do WSL com systemd nas quais executaveis Windows falham dentro do Linux com `Exec format error`.
 
 ## Dracula, MesloLGS NF e Powerlevel10k
 
@@ -155,7 +161,6 @@ O script faz backup do `settings.json` e aplica automaticamente o esquema Dracul
 - Nao ha senhas, tokens, chaves privadas ou chaves publicas pessoais nos arquivos versionados.
 - Os aplicativos automaticos usam IDs exatos do catalogo WinGet.
 - Bitwarden deve ser o build desktop standalone; o build da Microsoft Store nao oferece Windows Hello.
-- O restore do Playnite mostra o backup e exige confirmacao antes de alterar os dados.
 - O driver NVIDIA permanece manual porque nao existe pacote oficial do Game Ready Driver no catalogo comunitario do WinGet.
 - O Win-Debloat-Tools foi arquivado em outubro de 2025. Revise os riscos e cada ajuste antes de usa-lo.
 
@@ -174,6 +179,7 @@ git diff --cached
 - [Bitwarden: Windows Hello](https://bitwarden.com/help/biometrics/)
 - [Bitwarden SSH Agent](https://bitwarden.com/help/ssh-agent/)
 - [MesloLGS NF para Powerlevel10k](https://github.com/romkatv/powerlevel10k/blob/master/font.md)
-- [Backup e restore do Playnite](https://api.playnite.link/docs/manual/library/backup.html)
+- [Aplicativo do ChatGPT para desktop](https://learn.chatgpt.com/pt-BR/docs/app)
+- [Google Remote Desktop](https://remotedesktop.google.com/access)
 - [NVIDIA App](https://www.nvidia.com/software/nvidia-app/)
 - [Win-Debloat-Tools arquivado](https://github.com/LeDragoX/Win-Debloat-Tools)

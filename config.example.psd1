@@ -6,7 +6,6 @@
             Features = @{
                 WorkPolicy = $false
                 WorkGitIdentity = $false
-                PlayniteRestore = $true
                 NvidiaGameReady = $true
             }
             Wsl = @{
@@ -34,28 +33,28 @@
                 PromptForRootPassword = $true
             }
             Apps = @(
+                @{ Name = 'WinRAR';                Id = 'RARLab.WinRAR';              Login = $false }
                 @{ Name = 'Bitwarden';        Id = 'Bitwarden.Bitwarden';        Login = $true  }
                 @{ Name = 'Firefox';          Id = 'Mozilla.Firefox';            Login = $true  }
+                @{ Name = 'WhatsApp';              Id = '9NKSQGP7F2NH';                Source = 'msstore'; Login = $true  }
+                @{ Name = 'Google Remote Desktop';                                  Login = $false }
+                @{ Name = 'ChatGPT';               Id = '9PLM9XGG6VKS';                Source = 'msstore'; Login = $true  }
                 @{ Name = 'Google Drive';     Id = 'Google.GoogleDrive';         Login = $true  }
                 @{ Name = 'Discord';          Id = 'Discord.Discord';            Login = $true  }
                 @{ Name = 'Notion';           Id = 'Notion.Notion';              Login = $true  }
                 @{ Name = 'Steam';            Id = 'Valve.Steam';                Login = $true  }
+                @{ Name = 'Stremio';               Id = 'Stremio.Stremio';             Login = $true  }
                 @{ Name = 'Playnite';         Id = 'Playnite.Playnite';          Login = $false }
                 @{ Name = 'VS Code';          Id = 'Microsoft.VisualStudioCode'; Login = $true  }
                 @{ Name = 'Windows Terminal'; Id = 'Microsoft.WindowsTerminal';  Login = $false }
                 @{ Name = 'MSI Afterburner';  Id = 'Guru3D.Afterburner';          Login = $false }
             )
-            Playnite = @{
-                # Vazio = perguntar o arquivo .zip ou a pasta depois do login no Google Drive.
-                BackupPath = ''
-            }
         }
 
         Work = @{
             Features = @{
                 WorkPolicy = $true
                 WorkGitIdentity = $true
-                PlayniteRestore = $false
                 NvidiaGameReady = $false
             }
             Wsl = @{
@@ -80,8 +79,12 @@
                 PromptForRootPassword = $true
             }
             Apps = @(
+                @{ Name = 'WinRAR';                Id = 'RARLab.WinRAR';              Login = $false }
                 @{ Name = 'Bitwarden';        Id = 'Bitwarden.Bitwarden';        Login = $true  }
                 @{ Name = 'Firefox';          Id = 'Mozilla.Firefox';            Login = $true  }
+                @{ Name = 'WhatsApp';              Id = '9NKSQGP7F2NH';                Source = 'msstore'; Login = $true  }
+                @{ Name = 'Google Remote Desktop';                                  Login = $false }
+                @{ Name = 'ChatGPT';               Id = '9PLM9XGG6VKS';                Source = 'msstore'; Login = $true  }
                 @{ Name = 'Notion';           Id = 'Notion.Notion';              Login = $true  }
                 @{ Name = 'VS Code';          Id = 'Microsoft.VisualStudioCode'; Login = $true  }
                 @{ Name = 'Windows Terminal'; Id = 'Microsoft.WindowsTerminal';  Login = $false }

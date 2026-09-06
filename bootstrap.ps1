@@ -125,7 +125,7 @@ function Test-ProfileFeature([string] $Name) {
     if ($Config.ContainsKey('Features') -and $Config.Features.ContainsKey($Name)) {
         return [bool]$Config.Features[$Name]
     }
-    $personalDefaults = @('PlayniteRestore', 'NvidiaGameReady')
+    $personalDefaults = @('NvidiaGameReady')
     $workDefaults = @('WorkPolicy', 'WorkGitIdentity')
     return ($IsPersonal -and $Name -in $personalDefaults) -or ($IsWork -and $Name -in $workDefaults)
 }
@@ -269,12 +269,17 @@ function Assert-WinGet {
 }
 
 function Install-WinGetPackage {
-    param([string] $Id, [string] $Name)
+    param(
+        [string] $Id,
+        [string] $Name,
+        [ValidateSet('winget', 'msstore')]
+        [string] $Source = 'winget'
+    )
     Assert-WinGet
-    Write-Info "Validando $Name ($Id)..."
-    Invoke-Native winget.exe @('show', '--id', $Id, '--exact', '--source', 'winget', '--accept-source-agreements', '--disable-interactivity')
+    Write-Info "Validando $Name ($Id) na fonte $Source..."
+    Invoke-Native winget.exe @('show', '--id', $Id, '--exact', '--source', $Source, '--accept-source-agreements', '--disable-interactivity')
     $arguments = @(
-        'install', '--id', $Id, '--exact', '--source', 'winget',
+        'install', '--id', $Id, '--exact', '--source', $Source,
         '--accept-source-agreements', '--accept-package-agreements',
         '--disable-interactivity', '--silent'
     )
@@ -303,12 +308,29 @@ function Get-AppExecutable([string] $Name) {
 }
 
 function Start-AppIfKnown([string] $Name) {
+    $startApp = Get-StartApps | Where-Object { $_.Name -eq $Name } | Select-Object -First 1
+    if ($startApp) {
+        try {
+            Start-Process -FilePath "shell:AppsFolder\$($startApp.AppID)" | Out-Null
+            return
+        } catch {
+            Write-Warn "Nao consegui abrir $Name automaticamente."
+        }
+    }
+
     $executable = Get-AppExecutable $Name
     if ($executable) {
-        try { Start-Process -FilePath $executable | Out-Null } catch { Write-Warn "Abra $Name pelo menu Iniciar." }
-    } else {
-        Write-Info "Abra $Name pelo menu Iniciar."
+        try {
+            # Abrir pelo shell desacopla stdout/stderr do console do bootstrap.
+            $windowsShell = New-Object -ComObject Shell.Application
+            $windowsShell.ShellExecute($executable, '', '', 'open', 1)
+            return
+        } catch {
+            Write-Warn "Nao consegui abrir $Name automaticamente."
+        }
     }
+
+    Write-Info "Abra $Name pelo menu Iniciar."
 }
 
 function Configure-BitwardenWindows {
@@ -343,57 +365,14 @@ No Bitwarden Desktop:
     }
 }
 
-function Restore-PlayniteBackup {
-    $candidate = [string]$Config.Playnite.BackupPath
-    while ($true) {
-        if ([string]::IsNullOrWhiteSpace($candidate)) {
-            $candidate = (Read-Host 'Cole o caminho completo do backup .zip do Playnite ou da pasta que o contem').Trim().Trim('"')
-        }
-        if ([string]::IsNullOrWhiteSpace($candidate)) {
-            throw [OperationCanceledException]::new('Nenhum backup informado.')
-        }
-
-        if (Test-Path -LiteralPath $candidate -PathType Container) {
-            $backup = Get-ChildItem -LiteralPath $candidate -Filter 'PlayniteBackup-*.zip' -File |
-                Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        } elseif (Test-Path -LiteralPath $candidate -PathType Leaf) {
-            $backup = Get-Item -LiteralPath $candidate
-        } else {
-            $backup = $null
-        }
-
-        if ($backup -and $backup.Extension -ieq '.zip') { break }
-        Write-Warn 'Nao encontrei um backup .zip valido nesse caminho.'
-        $candidate = ''
-    }
-
-    $playnite = Get-AppExecutable 'Playnite'
-    if (-not $playnite) { throw 'Playnite.DesktopApp.exe nao foi encontrado.' }
-
-    Write-Host "Backup selecionado: $($backup.FullName)" -ForegroundColor Yellow
-    Wait-ManualConfirmation 'Feche o Playnite. Confirme para restaurar configuracoes, biblioteca, midia, extensoes e temas desse backup.'
-
-    $dataDirectory = Join-Path $env:APPDATA 'Playnite'
-    $restoreConfigPath = Join-Path ([IO.Path]::GetTempPath()) ("playnite-restore-{0}.json" -f [guid]::NewGuid())
-    $restoreConfig = [ordered]@{
-        BackupFile = $backup.FullName
-        DataDir = $dataDirectory
-        LibraryDir = (Join-Path $dataDirectory 'library')
-        RestoreItems = @(0, 1, 2, 3, 4, 5)
-        ClosedWhenDone = $true
-        CancelIfGameRunning = $true
-    }
-
-    try {
-        $json = $restoreConfig | ConvertTo-Json -Depth 5
-        $utf8 = New-Object System.Text.UTF8Encoding($false)
-        [IO.File]::WriteAllText($restoreConfigPath, $json, $utf8)
-        $quotedRestoreConfig = '"' + $restoreConfigPath + '"'
-        $process = Start-Process -FilePath $playnite -ArgumentList @('--restorebackup', $quotedRestoreConfig) -PassThru -Wait
-        if ($process.ExitCode -ne 0) { throw "Restore do Playnite terminou com codigo $($process.ExitCode)." }
-    } finally {
-        if (Test-Path -LiteralPath $restoreConfigPath) { Remove-Item -LiteralPath $restoreConfigPath -Force }
-    }
+function Configure-GoogleRemoteDesktop {
+    Wait-ManualConfirmation @'
+No site do Google Remote Desktop:
+  1. Entre na conta Google que sera usada neste computador.
+  2. Em Acesso remoto, escolha Configurar acesso remoto e baixe o instalador do host.
+  3. Instale o host, defina o nome do computador e crie um PIN forte.
+Em computador corporativo, conclua somente se o acesso remoto for permitido pela empresa.
+'@ 'https://remotedesktop.google.com/access'
 }
 
 function Get-WslDistributions {
@@ -448,6 +427,23 @@ function Invoke-WslBootstrapScript {
     if ($LASTEXITCODE -ne 0) { throw "Bootstrap WSL terminou com codigo $LASTEXITCODE." }
 }
 
+function Initialize-WslDistribution([string] $Distribution) {
+    Write-Info "Abrindo o primeiro boot oficial do $Distribution."
+    try {
+        # Sem usuario nem comando, para permitir que o WSL execute o OOBE da imagem.
+        Start-Process -FilePath 'wsl.exe' -ArgumentList @('-d', $Distribution) | Out-Null
+    } catch {
+        throw "Nao foi possivel abrir o primeiro boot de '$Distribution': $($_.Exception.Message)"
+    }
+
+    Wait-ManualConfirmation @"
+Na janela do ${Distribution}:
+  1. Aguarde o setup inicial terminar completamente.
+  2. Quando aparecer o prompt do Linux, digite exit ou feche a janela.
+  3. Volte a este bootstrap e confirme para continuar.
+"@
+}
+
 function Install-WslArch {
     $distribution = [string]$Config.Wsl.Distribution
     Invoke-Native wsl.exe @('--update')
@@ -486,7 +482,7 @@ function Install-WslArch {
         }
     }
 
-    Invoke-Native wsl.exe @('-d', $distribution, '-u', 'root', '--', 'true')
+    Initialize-WslDistribution $distribution
 }
 
 function Configure-WslBase {
@@ -818,7 +814,7 @@ function Invoke-FinalChecks {
     & wsl.exe -d $distribution -u $username -- zsh -lc 'ssh-add -l'
     if ($LASTEXITCODE -ne 0) { Write-Warn 'Desbloqueie/reinicie o Bitwarden e repita ssh-add -l.' }
     if ($IsPersonal) {
-        Write-Warn 'Confira: Windows Update, driver Game Ready, aplicativos logados, Playnite restaurado e fonte MesloLGS NF selecionada no Terminal.'
+        Write-Warn 'Confira: Windows Update, driver Game Ready, aplicativos logados, Playnite configurado e fonte MesloLGS NF selecionada no Terminal.'
     } else {
         Write-Warn 'Confira: Windows Update, aplicativos logados, politica corporativa, VPN/certificados e fonte MesloLGS NF selecionada no Terminal.'
     }
@@ -872,23 +868,22 @@ O Win-Debloat-Tools foi arquivado em 03/10/2025 e algumas remocoes podem nao ser
 if (Test-Phase 'Apps') {
     foreach ($app in @($Config.Apps)) {
         $appName = [string]$app.Name
-        $appId = [string]$app.Id
-        $stepId = 'apps.' + ($appId.ToLowerInvariant() -replace '[^a-z0-9.-]', '-')
+        $appId = if ($app.ContainsKey('Id')) { [string]$app.Id } else { '' }
+        $appSource = if ($app.ContainsKey('Source')) { [string]$app.Source } else { 'winget' }
+        $stepKey = if ([string]::IsNullOrWhiteSpace($appId)) { $appName } else { $appId }
+        $stepId = 'apps.' + ($stepKey.ToLowerInvariant() -replace '[^a-z0-9.-]', '-')
         Invoke-Step $stepId "Instalar e preparar $appName" {
-            Install-WinGetPackage -Id $appId -Name $appName
+            if (-not [string]::IsNullOrWhiteSpace($appId)) {
+                Install-WinGetPackage -Id $appId -Name $appName -Source $appSource
+            }
             if ($appName -eq 'Bitwarden') {
                 Configure-BitwardenWindows
+            } elseif ($appName -eq 'Google Remote Desktop') {
+                Configure-GoogleRemoteDesktop
             } elseif ([bool]$app.Login) {
                 Start-AppIfKnown $appName
-                $extra = if ($appName -eq 'Google Drive') { ' Aguarde a sincronizacao da pasta do backup do Playnite.' } else { '' }
-                Wait-ManualConfirmation "Entre na conta que sera usada no $appName e finalize a configuracao inicial.$extra"
+                Wait-ManualConfirmation "Entre na conta que sera usada no $appName e finalize a configuracao inicial."
             }
-        }
-    }
-
-    if (Test-ProfileFeature 'PlayniteRestore') {
-        Invoke-Step 'apps.playnite-restore' 'Restaurar backup do Playnite pelo Google Drive' {
-            Restore-PlayniteBackup
         }
     }
 

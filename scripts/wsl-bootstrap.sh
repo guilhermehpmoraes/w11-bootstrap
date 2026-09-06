@@ -49,12 +49,40 @@ ensure_ini_value() {
   rm -f -- "$tmp"
 }
 
+ensure_pacman_keyring() {
+  log "Inicializando o keyring do pacman"
+  pacman-key --init
+  pacman-key --populate archlinux
+}
+
+ensure_wsl_interop() {
+  local registration=':WSLInterop:M::MZ::/init:PF'
+
+  # Algumas versoes do WSL com systemd deixam de registrar o interpretador
+  # de executaveis Windows. Sem ele, qualquer .exe falha com ENOEXEC e o
+  # npiperelay nao consegue alcancar o named pipe do Bitwarden.
+  install -d -m 0755 /etc/binfmt.d
+  printf '%s\n' "$registration" > /etc/binfmt.d/WSLInterop.conf
+  [[ -e /proc/sys/fs/binfmt_misc/register ]] || die "binfmt_misc nao esta disponivel no WSL."
+  if [[ ! -e /proc/sys/fs/binfmt_misc/WSLInterop ]]; then
+    printf '%s\n' "$registration" > /proc/sys/fs/binfmt_misc/register
+  elif ! grep -qx 'enabled' /proc/sys/fs/binfmt_misc/WSLInterop; then
+    printf '1\n' > /proc/sys/fs/binfmt_misc/WSLInterop
+  fi
+}
+
 root_phase() {
   local username="$1" locale_main="$2" locale_extra="$3" passwordless_pacman="$4"
   valid_user "$username"
   valid_locale "$locale_main"
   valid_locale "$locale_extra"
   [[ "$(id -u)" -eq 0 ]] || die "A fase root precisa ser executada como root."
+
+  # A imagem oficial do Arch para WSL pode vir sem o keyring local criado.
+  # O pacman nao consegue validar nem mesmo a atualizacao do
+  # archlinux-keyring enquanto /etc/pacman.d/gnupg nao for inicializado.
+  # Ambos os comandos sao seguros em novas tentativas da etapa.
+  ensure_pacman_keyring
 
   log "Atualizando o Arch e instalando pacotes essenciais"
   pacman -Syu --noconfirm
@@ -85,6 +113,7 @@ root_phase() {
 
   touch /etc/wsl.conf
   ensure_ini_value /etc/wsl.conf boot systemd true
+  ensure_ini_value /etc/wsl.conf interop enabled true
   ensure_ini_value /etc/wsl.conf user default "$username"
 }
 
@@ -264,6 +293,9 @@ bridge_phase() {
   [[ "$npiperelay" == /mnt/*/Users/*/npiperelay.exe || "$npiperelay" == /mnt/*/ProgramData/*/npiperelay.exe ]] || \
     die "Caminho inesperado para npiperelay.exe: $npiperelay"
   [[ -x "$npiperelay" ]] || die "npiperelay.exe nao encontrado ou nao executavel em $npiperelay"
+
+  log "Garantindo interoperabilidade com executaveis Windows"
+  ensure_wsl_interop
 
   printf -v escaped_npiperelay '%q' "$npiperelay"
   log "Criando bridge Bitwarden SSH Agent como servico systemd"
