@@ -68,6 +68,21 @@ Durante a configuracao dos dotfiles, o perfil pergunta qual conta GitHub usar:
 
 Nenhuma alteracao da excecao corporativa e escrita ou enviada ao repositorio pessoal de dotfiles. A autenticacao continua usando as chaves disponibilizadas pelo SSH Agent do Bitwarden.
 
+### Modulos de trabalho
+
+Ao fim da execucao completa do perfil **Trabalho**, escolha os modulos que deseja configurar. Digite os numeros separados por virgula ou pressione Enter para deixar para depois. Cada modulo registra sua conclusao separadamente no estado do perfil. Para retomar um modulo pendente ou adicionar outro, execute o perfil Trabalho novamente.
+
+O primeiro modulo disponivel e **ChefAI**, com duas etapas independentes:
+
+- **VPN WireGuard:** reaproveita um tunel existente com nome `chefai` ou `chef-ai`, inclusive com sufixo separado por hifen. Em um PC novo, instala o WireGuard se necessario e pede o caminho do `.conf` fornecido pelo ChefAI para aquele dispositivo. O WireGuard importa e criptografa o tunel como `chefai`. Ative-o no aplicativo quando precisar conectar. O `.conf` contem a chave privada da VPN. Mantenha o arquivo fora do repositorio. [Documentacao do WireGuard para Windows](https://git.zx2c4.com/wireguard-windows/about/docs/enterprise.md)
+- **Git por pasta:** solicita nome, e-mail, o caminho de uma chave publica SSH de autenticacao ja existente no WSL e a chave publica de assinatura. Os repositorios em `~/development/chef-ai/` passam a usar esses dados. A chave privada correspondente deve estar disponivel no SSH Agent. Cadastre as chaves publicas na conta de trabalho como Authentication Key e Signing Key, respectivamente. As chaves podem ser diferentes.
+
+Se o Google Drive estiver montado no Windows, o modulo procura em `Meu Drive/trabalho/chefai` e oferece o arquivo quando encontra um unico `.conf` ou `.conf.txt`. Confirme que a configuracao foi fornecida para este dispositivo. Se o Drive estiver disponivel apenas no navegador, baixe o arquivo e informe o caminho local.
+
+O perfil **Pessoal** continua oferecendo a etapa opcional de Git por pasta para ChefAI na fase WSL. Se voce ja configurou o ChefAI numa versao anterior do perfil Trabalho, a configuracao existente continua em uso. O novo menu mostra o modulo como pendente ate que a etapa seja concluida pelo menu.
+
+Se `~/.gitconfig` for o link dos dotfiles, a etapa faz backup e cria um arquivo local que inclui os dotfiles, sem modifica-los. O arquivo `~/.gitconfig-chef-ai` guarda a configuracao de trabalho. Repositorios fora da pasta continuam usando a configuracao global. O GitHub CLI (`gh`) mantem sua propria conta ativa: use `gh auth login` para cada conta e `gh auth switch` para alternar; o `gh` nao troca de conta automaticamente por pasta. Remotos HTTPS tambem nao usam a chave SSH e dependem das credenciais HTTPS ativas.
+
 ## Configuracao local opcional
 
 O bootstrap funciona mesmo sem preencher ou copiar `config.example.psd1`. Nesse caso, usa os valores publicos do perfil escolhido e pergunta durante a execucao o que estiver vazio, como o nome do usuario Linux.

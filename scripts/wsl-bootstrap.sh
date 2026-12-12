@@ -286,6 +286,36 @@ git_work_signing_phase() {
   git config --file "$HOME/.gitconfig" --replace-all commit.gpgsign true
 }
 
+git_directory_identity_phase() {
+  local module_id="$1" directory="$2" git_name="$3" git_email="$4" auth_key="$5" signing_key="$6"
+  [[ "$(id -u)" -ne 0 ]] || die "Execute esta etapa como usuario comum."
+  [[ "$module_id" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || die "Identificador de modulo invalido."
+  [[ "$directory" =~ ^[A-Za-z0-9._/-]+$ && "$directory" != /* && "$directory" != *..* ]] || die "Diretorio invalido."
+  [[ -n "$git_name" && "$git_name" != *$'\n'* && "$git_name" != *$'\r'* ]] || die "Nome Git invalido."
+  [[ "$git_email" =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || die "E-mail Git invalido."
+  [[ "$auth_key" =~ ^[A-Za-z0-9._/-]+$ && "$auth_key" != /* && "$auth_key" != *..* ]] || die "Caminho da chave invalido."
+  [[ -f "$HOME/$auth_key" ]] || die "Chave publica SSH nao encontrada: $HOME/$auth_key"
+  [[ "$signing_key" =~ ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-[^[:space:]]+)[[:space:]]+[A-Za-z0-9+/=]+([[:space:]].*)?$ ]] || die "Chave publica de assinatura invalida."
+  local target="$HOME/.gitconfig-$module_id" gitconfig="$HOME/.gitconfig" dotfile="$HOME/dotfiles/git/.gitconfig"
+  if [[ -L "$gitconfig" ]]; then
+    [[ "$(readlink -f "$gitconfig")" == "$(readlink -f "$dotfile")" && -f "$dotfile" ]] || die "O .gitconfig aponta para um destino inesperado."
+    backup_gitconfig
+    touch "$gitconfig"
+    chmod 0600 "$gitconfig"
+    git config --file "$gitconfig" --add include.path "$dotfile"
+  fi
+  touch "$gitconfig" "$target"
+  chmod 0600 "$gitconfig" "$target"
+  git config --file "$target" --replace-all user.name "$git_name"
+  git config --file "$target" --replace-all user.email "$git_email"
+  git config --file "$target" --replace-all user.signingkey "$signing_key"
+  git config --file "$target" --replace-all gpg.format ssh
+  git config --file "$target" --replace-all commit.gpgsign true
+  git config --file "$target" --replace-all core.sshCommand "ssh -o IdentitiesOnly=yes -i $HOME/$auth_key"
+  git config --file "$gitconfig" --replace-all "includeIf.gitdir:$HOME/$directory/.path" "$target"
+  log "Identidade Git configurada para $HOME/$directory/"
+}
+
 bridge_phase() {
   local username="$1" npiperelay="$2" escaped_npiperelay
   valid_user "$username"
@@ -367,6 +397,11 @@ case "${1:-}" in
     shift
     [[ $# -ge 1 && $# -le 3 ]] || die "Uso: git-identity MODE [NAME EMAIL]"
     git_identity_phase "$@"
+    ;;
+  git-directory-identity)
+    shift
+    [[ $# -eq 6 ]] || die "Uso: git-directory-identity MODULO DIRETORIO NOME EMAIL CHAVE_AUTH CHAVE_ASSINATURA"
+    git_directory_identity_phase "$@"
     ;;
   git-work-signing)
     shift

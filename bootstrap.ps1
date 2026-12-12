@@ -560,6 +560,164 @@ function Configure-WorkGitIdentity {
     Write-Ok 'Excecao local criada. O repositorio de dotfiles nao foi alterado.'
 }
 
+function Configure-GitDirectoryIdentity([string] $ModuleId, [string] $Directory) {
+    Write-Info "Configurando Git para ~/$Directory/."
+    $gitName = (Read-Host 'Nome para commits de trabalho').Trim()
+    $gitEmail = (Read-Host 'E-mail para commits de trabalho').Trim()
+    $authKey = (Read-Host 'Caminho da chave PUBLICA SSH de autenticacao relativo ao home (ex.: .ssh/trabalho.pub)').Trim()
+    $signingKey = (Read-Host 'Cole a chave PUBLICA SSH de assinatura de trabalho').Trim()
+    Invoke-WslBootstrapScript (Assert-WslUsername) @('git-directory-identity', $ModuleId, $Directory, $gitName, $gitEmail, $authKey, $signingKey)
+    Write-Info 'Comandos gh usam a conta ativa; alterne com gh auth switch quando necessario.'
+}
+
+function Configure-ChefAiGitDirectory {
+    $choice = Read-Choice 'Configurar Git de trabalho para ~/development/chef-ai/?' ([ordered]@{
+        S = 'Sim, usar identidade e chave SSH de trabalho nessa pasta'
+        N = 'Nao, manter a configuracao atual'
+    })
+    if ($choice -eq 'N') { Write-Info 'Configuracao Git por pasta nao alterada.'; return }
+    Configure-GitDirectoryIdentity 'chef-ai' 'development/chef-ai'
+}
+
+function Read-ChefAiWireGuardConfigPath {
+    $driveConfigs = @(
+        foreach ($drive in (Get-PSDrive -PSProvider FileSystem | Where-Object Description -eq 'Google Drive')) {
+            foreach ($driveFolder in @('Meu Drive', 'My Drive')) {
+                $chefAiFolder = Join-Path $drive.Root "$driveFolder\trabalho\chefai"
+                if (Test-Path -LiteralPath $chefAiFolder -PathType Container) {
+                    Get-ChildItem -LiteralPath $chefAiFolder -File | Where-Object Name -match '\.conf(?:\.txt)?$'
+                }
+            }
+        }
+    )
+    if ($driveConfigs.Count -eq 1) {
+        Write-Info "Configuracao encontrada no Google Drive: $($driveConfigs[0].FullName)"
+        $choice = Read-Choice 'Este arquivo foi fornecido para este dispositivo?' ([ordered]@{
+            U = 'Usar este arquivo'
+            O = 'Informar outro arquivo'
+            P = 'Deixar para depois'
+        })
+        if ($choice -eq 'U') { return $driveConfigs[0].FullName }
+        if ($choice -eq 'P') { return '' }
+    } elseif ($driveConfigs.Count -gt 1) {
+        Write-Info 'Ha mais de uma configuracao em trabalho/chefai no Google Drive. Informe o caminho do arquivo deste dispositivo.'
+    }
+
+    return (Read-Host 'Caminho do arquivo WireGuard do ChefAI para este PC (Enter para adiar)').Trim().Trim('"')
+}
+
+function Configure-ChefAiWireGuard {
+    $tunnelPattern = '^chef-?ai(?:$|[-_.=+])'
+    $servicePrefix = 'WireGuardTunnel$'
+    $existingService = Get-Service -Name ($servicePrefix + '*') -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name.Substring($servicePrefix.Length) -match $tunnelPattern } |
+        Select-Object -First 1
+    if ($existingService) {
+        Write-Info 'Tunel ChefAI ja registrado no WireGuard.'
+        return
+    }
+
+    $wireGuardDirectory = Join-Path ${env:ProgramW6432} 'WireGuard'
+    $wireGuardExe = Join-Path $wireGuardDirectory 'wireguard.exe'
+    $configDirectory = Join-Path $wireGuardDirectory 'Data\Configurations'
+    if (Test-Path -LiteralPath $configDirectory -PathType Container) {
+        $existingConfig = Get-ChildItem -LiteralPath $configDirectory -Filter '*.conf.dpapi' -File |
+            Where-Object { ($_.Name -replace '\.conf\.dpapi$', '') -match $tunnelPattern } |
+            Select-Object -First 1
+        if ($existingConfig) {
+            Write-Info 'Tunel ChefAI ja importado no WireGuard.'
+            return
+        }
+    }
+
+    if (-not (Test-Path -LiteralPath $wireGuardExe -PathType Leaf)) {
+        Install-WinGetPackage -Id 'WireGuard.WireGuard' -Name 'WireGuard'
+    }
+    if (-not (Test-Path -LiteralPath $wireGuardExe -PathType Leaf)) {
+        throw 'Nao encontrei o executavel do WireGuard depois da instalacao.'
+    }
+
+    $sourcePath = Read-ChefAiWireGuardConfigPath
+    if ($sourcePath -eq '') {
+        throw [OperationCanceledException]::new('Importacao do tunel ChefAI deixada para depois.')
+    }
+    if ($sourcePath -notmatch '\.conf(?:\.txt)?$' -or -not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
+        throw 'Informe um arquivo .conf ou .conf.txt existente fornecido pelo ChefAI.'
+    }
+    $sourcePath = (Get-Item -LiteralPath $sourcePath).FullName
+
+    $manager = Get-Service -Name 'WireGuardManager' -ErrorAction SilentlyContinue
+    if (-not $manager) {
+        $process = Start-Process -FilePath $wireGuardExe -ArgumentList '/installmanagerservice' -WindowStyle Hidden -Wait -PassThru
+        if ($process.ExitCode -ne 0) { throw 'Nao consegui iniciar o gerenciador do WireGuard.' }
+    } elseif ($manager.Status -eq 'Stopped') {
+        Start-Service -InputObject $manager
+    }
+    (Get-Service -Name 'WireGuardManager').WaitForStatus('Running', [TimeSpan]::FromSeconds(15))
+
+    # O gerenciador importa arquivos .conf neste diretorio e os substitui por .conf.dpapi.
+    $pending = Join-Path $configDirectory 'chefai.conf'
+    $encrypted = "$pending.dpapi"
+    $staging = Join-Path $configDirectory ("chefai-" + [guid]::NewGuid() + '.tmp')
+    $submitted = $false
+    try {
+        [IO.File]::Copy($sourcePath, $staging)
+        if (Test-Path -LiteralPath $encrypted -PathType Leaf) { return }
+        [IO.File]::Move($staging, $pending)
+        $submitted = $true
+
+        for ($attempt = 0; $attempt -lt 30; $attempt++) {
+            if ((Test-Path -LiteralPath $encrypted -PathType Leaf) -and -not (Test-Path -LiteralPath $pending)) {
+                Write-Info 'Tunel ChefAI importado. Quando precisar conectar, abra o WireGuard e ative chefai.'
+                return
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        throw 'O WireGuard nao confirmou a importacao. Confira se o arquivo .conf esta valido.'
+    } finally {
+        if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Force }
+        if ($submitted -and (Test-Path -LiteralPath $pending)) {
+            Remove-Item -LiteralPath $pending -Force
+        }
+    }
+}
+
+function Invoke-WorkModules {
+    $modules = [ordered]@{
+        '1' = @{
+            Name = 'ChefAI'
+            Steps = @(
+                @{ Id = 'work.module.chef-ai.vpn'; Title = 'Configurar VPN WireGuard do ChefAI'; Action = { Configure-ChefAiWireGuard } }
+                @{ Id = 'work.module.chef-ai'; Title = 'Configurar Git do ChefAI'; Action = { Configure-GitDirectoryIdentity 'chef-ai' 'development/chef-ai' } }
+            )
+        }
+    }
+
+    Write-Title 'Modulos de trabalho'
+    foreach ($entry in $modules.GetEnumerator()) {
+        $pending = @($entry.Value.Steps | Where-Object { -not (Test-StepComplete $_.Id) })
+        $status = if ($pending.Count -eq 0) { 'concluido' } else { 'pendente' }
+        Write-Host "  [$($entry.Key)] $($entry.Value.Name) ($status)"
+    }
+    Write-Host '  [Enter] Deixar para depois'
+
+    while ($true) {
+        $answer = (Read-Host 'Quais modulos deseja configurar? Separe os numeros por virgula').Trim()
+        if ($answer -eq '') { return }
+        $selected = @($answer -split ',' | ForEach-Object { $_.Trim() } | Select-Object -Unique)
+        $invalid = @($selected | Where-Object { -not $modules.Contains($_) })
+        if ($invalid.Count -eq 0) { break }
+        Write-Warn 'Escolha os numeros exibidos no menu.'
+    }
+
+    foreach ($selection in $selected) {
+        $module = $modules[$selection]
+        foreach ($step in $module.Steps) {
+            Invoke-Step $step.Id $step.Title $step.Action
+        }
+    }
+}
+
 function Get-NpiperelayPath {
     $command = Get-Command npiperelay.exe -ErrorAction SilentlyContinue
     if ($command) { return $command.Source }
@@ -914,6 +1072,9 @@ if (Test-Phase 'WSL') {
     }
     $signingTitle = if ($IsWork) { 'Configurar assinatura Git SSH de trabalho' } else { 'Configurar assinatura Git com chave SSH' }
     Invoke-Step 'wsl.git-signing' $signingTitle { Configure-GitSigning }
+    if ($IsPersonal) {
+        Invoke-Step 'wsl.git-chefai-directory' 'Configurar identidade Git ChefAI por pasta' { Configure-ChefAiGitDirectory }
+    }
 }
 
 if (Test-Phase 'Final') {
@@ -921,6 +1082,8 @@ if (Test-Phase 'Final') {
     Invoke-Step 'final.dracula' 'Aplicar Dracula ao perfil Arch no Windows Terminal' { Set-WindowsTerminalDracula }
     Invoke-Step 'final.checks' 'Executar verificacoes finais' { Invoke-FinalChecks }
 }
+
+if ($IsWork -and $Stage -eq 'All') { Invoke-WorkModules }
 
 Write-Title "Bootstrap $ProfileLabel encerrado"
 $pendingMessage = if ($Stage -eq 'All') {
