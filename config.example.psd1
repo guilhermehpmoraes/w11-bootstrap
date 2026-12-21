@@ -25,6 +25,7 @@
                     'powerline-fonts'
                     'awesomterminal-fonts'
                     'asdf-vm'
+                    'ripgrep'
                     'neofetch'
                     'gitflow-cjs'
                 )
@@ -35,7 +36,9 @@
             Apps = @(
                 @{ Name = 'WinRAR';                Id = 'RARLab.WinRAR';              Login = $false }
                 @{ Name = 'Bitwarden';        Id = 'Bitwarden.Bitwarden';        Login = $true  }
-                @{ Name = 'Firefox';          Id = 'Mozilla.Firefox';            Login = $true  }
+                @{ Name = 'Microsoft Edge';   Id = 'Microsoft.Edge';             Login = $true  }
+                @{ Name = 'DBeaver';          Id = 'dbeaver.dbeaver';            Login = $false }
+                @{ Name = 'Postman';          Id = 'Postman.Postman';            Login = $false }
                 @{ Name = 'WhatsApp';              Id = '9NKSQGP7F2NH';                Source = 'msstore'; Login = $true  }
                 @{ Name = 'Google Remote Desktop';                                  Login = $false }
                 @{ Name = 'ChatGPT';               Id = '9PLM9XGG6VKS';                Source = 'msstore'; Login = $true  }
@@ -43,7 +46,7 @@
                 @{ Name = 'Discord';          Id = 'Discord.Discord';            Login = $true  }
                 @{ Name = 'Notion';           Id = 'Notion.Notion';              Login = $true  }
                 @{ Name = 'Steam';            Id = 'Valve.Steam';                Login = $true  }
-                @{ Name = 'Stremio';               Id = 'Stremio.Stremio';             Login = $true  }
+                @{ Name = 'Nuvio';            Id = 'NuvioMedia.NuvioDesktop';  Login = $true  }
                 @{ Name = 'Playnite';         Id = 'Playnite.Playnite';          Login = $false }
                 @{ Name = 'VS Code';          Id = 'Microsoft.VisualStudioCode'; Login = $true  }
                 @{ Name = 'Windows Terminal'; Id = 'Microsoft.WindowsTerminal';  Login = $false }
@@ -71,6 +74,7 @@
                     'zsh-syntax-highlighting'
                     'ttf-meslo-nerd-font-powerlevel10k'
                     'asdf-vm'
+                    'ripgrep'
                     'neofetch'
                     'gitflow-cjs'
                 )
@@ -81,7 +85,9 @@
             Apps = @(
                 @{ Name = 'WinRAR';                Id = 'RARLab.WinRAR';              Login = $false }
                 @{ Name = 'Bitwarden';        Id = 'Bitwarden.Bitwarden';        Login = $true  }
-                @{ Name = 'Firefox';          Id = 'Mozilla.Firefox';            Login = $true  }
+                @{ Name = 'Microsoft Edge';   Id = 'Microsoft.Edge';             Login = $true  }
+                @{ Name = 'DBeaver';          Id = 'dbeaver.dbeaver';            Login = $false }
+                @{ Name = 'Postman';          Id = 'Postman.Postman';            Login = $false }
                 @{ Name = 'WhatsApp';              Id = '9NKSQGP7F2NH';                Source = 'msstore'; Login = $true  }
                 @{ Name = 'Google Remote Desktop';                                  Login = $false }
                 @{ Name = 'ChatGPT';               Id = '9PLM9XGG6VKS';                Source = 'msstore'; Login = $true  }

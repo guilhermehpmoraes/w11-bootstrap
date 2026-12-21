@@ -6,8 +6,8 @@ Existe um unico script para os dois ambientes. A primeira tela pergunta qual per
 
 | Perfil | Aplicativos e configuracoes |
 | --- | --- |
-| Pessoal | PowerShell 7, WinRAR, Bitwarden, Firefox, WhatsApp, Google Remote Desktop, ChatGPT/Codex, Google Drive, Discord, Notion, Steam, Stremio, Playnite, VS Code, Windows Terminal/Dracula, MSI Afterburner, NVIDIA e Arch/WSL2 completo |
-| Trabalho | PowerShell 7, WinRAR, Bitwarden, Firefox, WhatsApp, Google Remote Desktop, ChatGPT/Codex, Notion, VS Code, Windows Terminal/Dracula e Arch/WSL2 completo |
+| Pessoal | DNS da Cloudflare, PowerShell 7, WinRAR, Bitwarden, Edge, DBeaver, Postman, WhatsApp, Google Remote Desktop, ChatGPT/Codex, Google Drive, Discord, Notion, Steam, Nuvio, Playnite, VS Code, Windows Terminal/Dracula, MSI Afterburner, NVIDIA e Arch/WSL2 |
+| Trabalho | DNS da Cloudflare, PowerShell 7, WinRAR, Bitwarden, Edge, DBeaver, Postman, WhatsApp, Google Remote Desktop, ChatGPT/Codex, Notion, VS Code, Windows Terminal/Dracula e Arch/WSL2 |
 
 O script para nos pontos que exigem intervencao humana, como login, Windows Hello, instalacao da fonte, configuracao visual do Terminal, SSH Agent, reinicializacao e confirmacao do debloat. O progresso e salvo localmente.
 
@@ -41,7 +41,11 @@ Na proxima execucao, o bootstrap mostra o perfil salvo e permite continuar ou tr
 .\bootstrap.ps1 -Profile Work
 ```
 
-O perfil de trabalho pede uma confirmacao adicional de que a politica da empresa permite instalar os aplicativos, habilitar WSL2 e alterar o servico SSH Agent.
+O perfil de trabalho pede uma confirmacao adicional de que a politica da empresa permite configurar o DNS da Cloudflare, instalar os aplicativos, habilitar WSL2 e alterar o servico SSH Agent.
+
+### DNS da Cloudflare
+
+Na fase `Preflight`, os dois perfis configuram os adaptadores fisicos conectados de Wi-Fi e Ethernet com `1.1.1.1` e `1.0.0.1` em IPv4 e `2606:4700:4700::1111` e `2606:4700:4700::1001` em IPv6. A etapa fica pendente se nao houver um adaptador conectado. Para voltar ao DNS atribuido pela rede, selecione **Automatico (DHCP)** na atribuicao de servidor DNS do adaptador nas Configuracoes do Windows. [Guia da Cloudflare para Windows](https://developers.cloudflare.com/1.1.1.1/setup/windows/)
 
 ## O que cada perfil faz
 
@@ -49,15 +53,21 @@ O perfil de trabalho pede uma confirmacao adicional de que a politica da empresa
 
 1. Valida Windows 11, debloat, WinGet e PowerShell 7.
 2. Instala WinRAR e Bitwarden primeiro e orienta login, Windows Hello e SSH Agent.
-3. Instala Firefox, WhatsApp, ChatGPT/Codex, Google Drive, Discord, Notion, Steam, Stremio, Playnite, VS Code, Windows Terminal e MSI Afterburner; abre os aplicativos que exigem login.
+3. Instala Edge, DBeaver, Postman, WhatsApp, ChatGPT/Codex, Google Drive, Discord, Notion, Steam, Nuvio, Playnite, VS Code, Windows Terminal e MSI Afterburner. Orienta logins e configuracao do Postman, Outlook desktop e MSI Afterburner.
 4. Abre o fluxo oficial do Google Remote Desktop para login, download do host e criacao do PIN.
 5. Orienta a instalacao manual da NVIDIA App e do Game Ready Driver quando uma GPU NVIDIA e detectada.
 6. Configura Arch/WSL2, locale, usuario, yay, Zsh, dotfiles, Stow e bridge SSH do Bitwarden.
 7. Configura assinatura Git, baixa a MesloLGS NF, aplica Dracula e executa as verificacoes finais.
 
+Ambos os perfis instalam Docker, Docker Compose e ripgrep no Arch e desativam sugestoes de pesquisa na Web no menu Iniciar. O Outlook desktop deve estar instalado; suas contas sao configuradas manualmente. O Edge substitui o Firefox na lista, sem desinstala-lo nem migrar dados automaticamente.
+
+#### Configuracao do Nuvio
+
+Na fase `Apps`, o bootstrap instala o Nuvio Desktop pelo WinGet (`NuvioMedia.NuvioDesktop`) e abre o aplicativo para login, selecao de perfil e configuracao de complementos, idioma e legendas. [Nuvio Desktop](https://github.com/NuvioMedia/NuvioDesktop)
+
 ### Trabalho
 
-O fluxo usa o mesmo motor e inclui WinRAR, WhatsApp, Google Remote Desktop e o aplicativo unificado ChatGPT/Codex, mas nao instala jogos, launchers, Google Drive, Stremio, Playnite, NVIDIA, Afterburner ou ferramentas de overlay. O WSL mantem Zsh/Powerlevel10k, autosuggestions, syntax highlighting, asdf, neofetch, gitflow, dotfiles, Stow e o bridge SSH do Bitwarden.
+O fluxo inclui WinRAR, WhatsApp, Google Remote Desktop e o aplicativo unificado ChatGPT/Codex. Jogos, launchers, Google Drive, Nuvio, Playnite, NVIDIA e Afterburner ficam no perfil Pessoal. O WSL mantem Zsh/Powerlevel10k, autosuggestions, syntax highlighting, asdf, neofetch, gitflow, dotfiles, Stow e o bridge SSH do Bitwarden.
 
 WhatsApp e ChatGPT sao instalados pelos IDs oficiais da Microsoft Store. O aplicativo atual do ChatGPT tambem inclui o Codex. Como o Google Remote Desktop exige vincular o host a uma conta e definir um PIN, o bootstrap abre o site oficial e aguarda a conclusao assistida.
 
@@ -72,10 +82,11 @@ Nenhuma alteracao da excecao corporativa e escrita ou enviada ao repositorio pes
 
 Ao fim da execucao completa do perfil **Trabalho**, escolha os modulos que deseja configurar. Digite os numeros separados por virgula ou pressione Enter para deixar para depois. Cada modulo registra sua conclusao separadamente no estado do perfil. Para retomar um modulo pendente ou adicionar outro, execute o perfil Trabalho novamente.
 
-O modulo **ChefAI** possui duas etapas independentes:
+O modulo **ChefAI** possui tres etapas independentes:
 
 - **VPN WireGuard:** reaproveita um tunel existente com nome `chefai` ou `chef-ai`, inclusive com sufixo separado por hifen. Em um PC novo, instala o WireGuard se necessario e pede o caminho do `.conf` fornecido pelo ChefAI para aquele dispositivo. O WireGuard importa e criptografa o tunel como `chefai`. Ative-o no aplicativo quando precisar conectar. O `.conf` contem a chave privada da VPN. Mantenha o arquivo fora do repositorio. [Documentacao do WireGuard para Windows](https://git.zx2c4.com/wireguard-windows/about/docs/enterprise.md)
 - **Git por pasta:** solicita nome, e-mail, o caminho de uma chave publica SSH de autenticacao ja existente no WSL e a chave publica de assinatura. Os repositorios em `~/development/chef-ai/` passam a usar esses dados. A chave privada correspondente deve estar disponivel no SSH Agent. Cadastre as chaves publicas na conta de trabalho como Authentication Key e Signing Key, respectivamente. As chaves podem ser diferentes.
+- **Claude Desktop:** reaproveita a instalacao existente ou instala pelo WinGet (`Anthropic.Claude`). Abre o aplicativo para login com a conta usada no ChefAI, selecao da organizacao, quando disponivel, e configuracao de preferencias e conectores de trabalho. A etapa e registrada como concluida apos a confirmacao manual. [Claude Desktop](https://support.claude.com/en/articles/10065433-install-claude-desktop)
 
 Se o Google Drive estiver montado no Windows, o modulo procura em `Meu Drive/trabalho/chefai` e oferece o arquivo quando encontra um unico `.conf` ou `.conf.txt`. Confirme que a configuracao foi fornecida para este dispositivo. Se o Drive estiver disponivel apenas no navegador, baixe o arquivo e informe o caminho local.
 
@@ -97,6 +108,8 @@ notepad .\config.local.psd1
 ```
 
 Edite apenas o bloco `Personal` ou `Work` desejado. `config.local.psd1` e ignorado pelo Git. Mesmo assim, nao coloque senhas, tokens ou chaves privadas nele. Senhas Linux sao solicitadas diretamente pelo `passwd`, e a chave publica de assinatura e solicitada durante a execucao.
+
+Uma configuracao local existente substitui a lista de aplicativos padrao: atualize-a manualmente para incluir Edge, DBeaver e Postman. As novas etapas independentes continuam disponiveis ao retomar o bootstrap.
 
 O repositorio de dotfiles usa SSH por padrao (`git@github.com:...`). Para um repositorio privado, desbloqueie o Bitwarden e garanta que a chave disponivel tenha permissao de leitura. Se a empresa proibir acesso ao repositorio pessoal, use no perfil de trabalho um repositorio separado e sanitizado.
 
@@ -140,6 +153,18 @@ Para novas personalizacoes, prefira o `config.local.psd1` unico na raiz.
 ## WSL, dotfiles e SSH Agent
 
 Os dois perfis usam a imagem oficial `archlinux`, configuram `en_US.UTF-8` e `pt_BR.UTF-8`, criam o usuario, instalam yay e aplicam os pacotes Stow `zsh`, `p10k`, `git` e `ssh`.
+
+Uma etapa independente instala `github-cli` com `yay` e, se necessario, executa `gh auth login` interativamente para `github.com`. Uma autenticacao existente e mantida; a etapa tambem aparece ao retomar um bootstrap anterior. Para adicionar outra conta, execute `gh auth login` novamente no WSL.
+
+### Skills do Codex (Pessoal e Trabalho)
+
+Ao final da fase `WSL`, ambos os perfis instalam o [skills-bundle](https://github.com/guilhermehpmoraes/skills-bundle) no Windows nativo e no WSL2. A etapa prepara Python, Git e curl no Arch e instala o Git for Windows, se necessario. Tambem instala as extensoes WSL no VS Code do Windows e Codex na distribuicao configurada. Antes da instalacao do bundle, conclua a configuracao do runtime do Codex App e faca login no Codex nos dois ambientes.
+
+O bootstrap baixa a versao atual do bundle e executa seu instalador oficial, que instala e verifica as skills e o plugin Superpowers, configura a memoria de cada ambiente e aplica as regras de Git Flow no WSL. A etapa so e concluida quando o instalador retorna sucesso nos dois ambientes. Se for pulada ou falhar, retome o bootstrap para tentar novamente.
+
+### Configuracao do Arch e do SSH Agent
+
+Docker e Compose sao instalados pelos pacotes oficiais do Arch; `docker.service` e habilitado no systemd e inicia quando a distribuicao WSL inicia. O usuario entra no grupo `docker`, que concede acesso equivalente a root; sessoes Linux ja abertas precisam ser reiniciadas para receber o grupo. O Compose atual e executado com `docker compose`. A etapa testa o daemon e o Compose com uma nova chamada WSL.
 
 Antes de converter a distribuicao, o bootstrap consulta `wsl --list --verbose`. Se ela ja estiver na versao 2, a conversao e ignorada, evitando o falso erro `WSL_E_VM_MODE_INVALID_STATE`.
 

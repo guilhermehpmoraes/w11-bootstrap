@@ -117,6 +117,16 @@ root_phase() {
   ensure_ini_value /etc/wsl.conf user default "$username"
 }
 
+docker_phase() {
+  local username="$1"
+  valid_user "$username"
+  [[ "$(id -u)" -eq 0 ]] || die "A fase Docker precisa ser executada como root."
+  pacman -S --needed --noconfirm docker docker-compose ripgrep
+  usermod -aG docker "$username"
+  systemctl enable --now docker.service
+  systemctl is-active --quiet docker.service || die "O servico Docker nao iniciou."
+}
+
 safe_remove_temp() {
   local candidate="${1:-}"
   if [[ -n "$candidate" && "$candidate" == /tmp/tmp.* && -d "$candidate" ]]; then
@@ -407,6 +417,11 @@ case "${1:-}" in
     shift
     [[ $# -eq 1 ]] || die "Uso: git-work-signing PUBLIC_KEY"
     git_work_signing_phase "$@"
+    ;;
+  docker)
+    shift
+    [[ $# -eq 1 ]] || die "Uso: docker USER"
+    docker_phase "$@"
     ;;
   bridge)
     shift

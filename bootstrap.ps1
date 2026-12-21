@@ -130,6 +130,24 @@ function Test-ProfileFeature([string] $Name) {
     return ($IsPersonal -and $Name -in $personalDefaults) -or ($IsWork -and $Name -in $workDefaults)
 }
 
+function Set-CloudflareDns {
+    $adapters = @(Get-NetAdapter -Physical | Where-Object Status -eq 'Up')
+    if ($adapters.Count -eq 0) {
+        throw 'Conecte o Wi-Fi ou Ethernet para configurar o DNS da Cloudflare.'
+    }
+
+    $servers = @('1.1.1.1', '1.0.0.1', '2606:4700:4700::1111', '2606:4700:4700::1001')
+    foreach ($adapter in $adapters) {
+        Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -ServerAddresses $servers
+        $configured = Get-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex |
+            Sort-Object AddressFamily | ForEach-Object { $_.ServerAddresses }
+        if (($configured -join ',') -ne ($servers -join ',')) {
+            throw "Nao consegui confirmar o DNS da Cloudflare em $($adapter.Name)."
+        }
+        Write-Ok "DNS da Cloudflare configurado em $($adapter.Name)."
+    }
+}
+
 function New-EmptyState { return @{ Completed = @(); Data = @{} } }
 
 function Read-State {
@@ -296,11 +314,14 @@ function Install-WinGetPackage {
 function Get-AppExecutable([string] $Name) {
     $candidates = switch ($Name) {
         'Bitwarden'    { @("$env:LOCALAPPDATA\Programs\Bitwarden\Bitwarden.exe", "$env:ProgramFiles\Bitwarden\Bitwarden.exe") }
+        'Microsoft Edge' { @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") }
         'Firefox'      { @("$env:ProgramFiles\Mozilla Firefox\firefox.exe", "${env:ProgramFiles(x86)}\Mozilla Firefox\firefox.exe") }
         'Google Drive' { @("$env:ProgramFiles\Google\Drive File Stream\launch.bat", "$env:ProgramFiles\Google\Drive File Stream\GoogleDriveFS.exe") }
         'Discord'      { @("$env:LOCALAPPDATA\Discord\Update.exe") }
         'Notion'       { @("$env:LOCALAPPDATA\Programs\Notion\Notion.exe") }
+        'Claude'       { @("$env:LOCALAPPDATA\AnthropicClaude\claude.exe") }
         'Steam'        { @("${env:ProgramFiles(x86)}\Steam\steam.exe", "$env:ProgramFiles\Steam\steam.exe") }
+        'Nuvio'        { @("$env:ProgramFiles\Nuvio\Nuvio.exe") }
         'Playnite'     { @("$env:LOCALAPPDATA\Playnite\Playnite.DesktopApp.exe", "$env:ProgramFiles\Playnite\Playnite.DesktopApp.exe") }
         default        { @() }
     }
@@ -522,6 +543,71 @@ function Configure-WslUserEnvironment {
     Invoke-Native wsl.exe @('--terminate', $distribution)
 }
 
+function Install-CodexSkillsBundle {
+    $distribution = [string]$Config.Wsl.Distribution
+    $username = Assert-WslUsername
+    $defaultUser = & wsl.exe -d $distribution --exec id -un
+    if ($LASTEXITCODE -ne 0 -or ([string]$defaultUser).Trim() -ne $username) {
+        throw "Configure '$username' como usuario padrao da distribuicao '$distribution' antes de instalar o bundle."
+    }
+
+    Invoke-Native wsl.exe @('-d', $distribution, '-u', 'root', '--', 'pacman', '-S', '--needed', '--noconfirm', 'python', 'git', 'curl')
+
+    $git = Get-Command git.exe -ErrorAction SilentlyContinue
+    if (-not $git) {
+        Install-WinGetPackage -Id 'Git.Git' -Name 'Git for Windows'
+        $gitDirectory = @("$env:ProgramFiles\Git\cmd", "$env:LOCALAPPDATA\Programs\Git\cmd") |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_ 'git.exe') } | Select-Object -First 1
+        if (-not $gitDirectory) { throw 'Git for Windows nao encontrado. Reabra o bootstrap e tente novamente.' }
+        $env:Path = "$gitDirectory;$env:Path"
+        $git = Get-Command git.exe -ErrorAction Stop
+    }
+
+    $code = Get-Command code.cmd -ErrorAction SilentlyContinue
+    $codePath = if ($code) { $code.Source } else {
+        @("$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin\code.cmd", "$env:ProgramFiles\Microsoft VS Code\bin\code.cmd") |
+            Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    }
+    if (-not $codePath) { throw 'VS Code nao encontrado. Conclua a instalacao na fase Apps.' }
+    Invoke-Native $codePath @('--install-extension', 'ms-vscode-remote.remote-wsl')
+
+    $wslCode = Convert-WindowsFilePathToWsl -Path (Join-Path (Split-Path -Parent $codePath) 'code') -Distribution $distribution -LinuxUser $username
+    Invoke-Native wsl.exe @('-d', $distribution, '-u', $username, '--exec', $wslCode, '--install-extension', 'openai.chatgpt')
+
+    Wait-ManualConfirmation @"
+No Codex App do Windows, entre na sua conta e conclua a configuracao do runtime.
+No VS Code, conecte-se a distribuicao '$distribution', abra a extensao Codex na janela remota e entre na sua conta.
+O bundle instala o perfil completo, incluindo as regras de Git Flow no WSL. Confira https://github.com/guilhermehpmoraes/skills-bundle.
+Confirme quando os dois ambientes do Codex estiverem prontos. A instalacao do bundle sera automatica.
+"@
+
+    $tempRoot = (Resolve-Path -LiteralPath $env:TEMP).Path
+    $checkout = (New-Item -ItemType Directory -Path (Join-Path $tempRoot ('w11-bootstrap-skills-' + [guid]::NewGuid()))).FullName
+    try {
+        Invoke-Native $git.Source @('clone', '--depth', '1', 'https://github.com/guilhermehpmoraes/skills-bundle.git', $checkout)
+        $installer = Join-Path $checkout 'install.ps1'
+        Invoke-Native powershell.exe @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-Distro', $distribution)
+    } finally {
+        $resolvedCheckout = (Resolve-Path -LiteralPath $checkout).Path
+        if ((Split-Path -Parent $resolvedCheckout) -eq $tempRoot -and $resolvedCheckout -eq $checkout) {
+            Remove-Item -LiteralPath $resolvedCheckout -Recurse -Force
+        }
+    }
+}
+
+function Configure-WslGitHubCli {
+    $distribution = [string]$Config.Wsl.Distribution
+    $username = Assert-WslUsername
+    $wslArgs = @('-d', $distribution, '-u', $username, '--')
+    Invoke-Native wsl.exe ($wslArgs + @('yay', '-S', '--needed', '--noconfirm', 'github-cli'))
+    & wsl.exe @wslArgs gh auth status --hostname github.com
+    if ($LASTEXITCODE -ne 0) {
+        Write-Info 'Entre na conta GitHub pelo fluxo interativo do gh.'
+        Invoke-Native wsl.exe ($wslArgs + @('gh', 'auth', 'login', '--hostname', 'github.com'))
+        Invoke-Native wsl.exe ($wslArgs + @('gh', 'auth', 'status', '--hostname', 'github.com'))
+    }
+}
+
 function Configure-WorkGitIdentity {
     $distribution = [string]$Config.Wsl.Distribution
     $username = Assert-WslUsername
@@ -682,6 +768,26 @@ function Configure-ChefAiWireGuard {
     }
 }
 
+function Configure-ChefAiClaudeDesktop {
+    $installedPackage = Get-AppxPackage -Name 'Claude' -ErrorAction SilentlyContinue |
+        Where-Object PackageFamilyName -eq 'Claude_pzs8sxrjxfjjc' | Select-Object -First 1
+    if ($installedPackage -or (Get-AppExecutable 'Claude')) {
+        Write-Info 'Claude Desktop ja instalado.'
+    } else {
+        Install-WinGetPackage -Id 'Anthropic.Claude' -Name 'Claude Desktop'
+    }
+
+    Start-AppIfKnown 'Claude'
+    Wait-ManualConfirmation @'
+No Claude Desktop:
+  1. Entre com a conta usada no ChefAI.
+  2. Se houver mais de uma organizacao, selecione a do ChefAI no menu da conta.
+  3. Confira as preferencias e conecte os servicos de trabalho necessarios,
+     caso estejam disponiveis na sua conta.
+  4. Confirme que o aplicativo abre e que a conta de trabalho esta ativa.
+'@
+}
+
 function Invoke-WorkModules {
     $modules = [ordered]@{
         '1' = @{
@@ -689,6 +795,7 @@ function Invoke-WorkModules {
             Steps = @(
                 @{ Id = 'work.module.chef-ai.vpn'; Title = 'Configurar VPN WireGuard do ChefAI'; Action = { Configure-ChefAiWireGuard } }
                 @{ Id = 'work.module.chef-ai'; Title = 'Configurar Git do ChefAI'; Action = { Configure-GitDirectoryIdentity 'chef-ai' 'development/chef-ai' } }
+                @{ Id = 'work.module.chef-ai.claude-desktop'; Title = 'Instalar e configurar Claude Desktop do ChefAI'; Action = { Configure-ChefAiClaudeDesktop } }
             )
         }
         '2' = @{
@@ -996,13 +1103,16 @@ Write-Info "Fase: $Stage"
 if (Test-Phase 'Preflight') {
     if (Test-ProfileFeature 'WorkPolicy') {
         Invoke-Step 'preflight.policy' 'Confirmar autorizacao no notebook de trabalho' {
-            Wait-ManualConfirmation 'Confirme que a politica da empresa permite instalar estes aplicativos, habilitar WSL2 e alterar o servico SSH Agent.'
+            Wait-ManualConfirmation 'Confirme que a politica da empresa permite configurar o DNS da Cloudflare, instalar estes aplicativos, habilitar WSL2 e alterar o servico SSH Agent.'
         }
     }
     Invoke-Step 'preflight.windows11' 'Validar Windows 11' {
         $os = Get-CimInstance Win32_OperatingSystem
         if ([int]$os.BuildNumber -lt 22000) { throw "Windows 11 exigido; build detectado: $($os.BuildNumber)." }
         Write-Ok "$($os.Caption), build $($os.BuildNumber)."
+    }
+    Invoke-Step 'preflight.cloudflare-dns' 'Configurar DNS da Cloudflare no Wi-Fi e Ethernet conectados' {
+        Set-CloudflareDns
     }
     Invoke-Step 'preflight.debloat' 'Confirmar debloat/limpeza manual' {
         if ($IsWork) {
@@ -1046,6 +1156,13 @@ if (Test-Phase 'Apps') {
                 Configure-BitwardenWindows
             } elseif ($appName -eq 'Google Remote Desktop') {
                 Configure-GoogleRemoteDesktop
+            } elseif ($IsPersonal -and $appId -eq 'NuvioMedia.NuvioDesktop') {
+                Start-AppIfKnown 'Nuvio'
+                Wait-ManualConfirmation @'
+Entre na sua conta Nuvio ou crie uma conta. Se ja usa o Nuvio em outro dispositivo,
+selecione seu perfil e confira a biblioteca e os complementos. Na primeira configuracao,
+escolha os complementos e as preferencias de idioma e legendas que deseja usar.
+'@
             } elseif ([bool]$app.Login) {
                 Start-AppIfKnown $appName
                 Wait-ManualConfirmation "Entre na conta que sera usada no $appName e finalize a configuracao inicial."
@@ -1053,6 +1170,20 @@ if (Test-Phase 'Apps') {
         }
     }
 
+    Invoke-Step 'apps.outlook-accounts' 'Configurar contas no Outlook desktop' {
+        Start-AppIfKnown 'Outlook'
+        Wait-ManualConfirmation 'No Outlook desktop, adicione as contas de e-mail desejadas e conclua a configuracao.'
+    }
+    Invoke-Step 'apps.postman-setup' 'Configurar Postman' {
+        Start-AppIfKnown 'Postman'
+        Wait-ManualConfirmation 'No Postman, entre na conta, ative o salvamento automatico e escolha o tema.'
+    }
+    if ($IsPersonal) {
+        Invoke-Step 'apps.msi-afterburner-setup' 'Configurar MSI Afterburner' {
+            Start-AppIfKnown 'MSI Afterburner'
+            Wait-ManualConfirmation 'Configure o MSI Afterburner conforme suas preferencias.'
+        }
+    }
     if (Test-ProfileFeature 'NvidiaGameReady') {
         Invoke-Step 'apps.nvidia-game-ready' 'Instalar NVIDIA App e Game Ready Driver' {
             $nvidiaGpu = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA' } | Select-Object -First 1
@@ -1072,9 +1203,16 @@ conclua a instalacao e reinicie se for solicitado. Nao existe pacote oficial des
 if (Test-Phase 'WSL') {
     Invoke-Step 'wsl.install' 'Instalar/atualizar WSL2 e Arch Linux oficial' { Install-WslArch }
     Invoke-Step 'wsl.base' 'Configurar locale, pacotes-base, usuario e sudo' { Configure-WslBase }
+    Invoke-Step 'wsl.docker-ripgrep' 'Instalar Docker, Compose e ripgrep' {
+        $username = Assert-WslUsername
+        Invoke-WslBootstrapScript 'root' @('docker', $username)
+        Invoke-Native wsl.exe @('-d', [string]$Config.Wsl.Distribution, '-u', $username, '--', 'docker', 'version')
+        Invoke-Native wsl.exe @('-d', [string]$Config.Wsl.Distribution, '-u', $username, '--', 'docker', 'compose', 'version')
+    }
     Invoke-Step 'wsl.passwords' 'Definir senhas do root e usuario WSL' { Configure-WslPasswords }
     Invoke-Step 'wsl.bitwarden' 'Configurar SSH Agent Bitwarden no WSL' { Configure-BitwardenWslBridge }
     Invoke-Step 'wsl.environment' 'Instalar yay, Zsh e aplicar dotfiles' { Configure-WslUserEnvironment }
+    Invoke-Step 'wsl.github-cli' 'Instalar GitHub CLI e autenticar' { Configure-WslGitHubCli }
     if (Test-ProfileFeature 'WorkGitIdentity') {
         Invoke-Step 'wsl.git-identity' 'Escolher conta GitHub e configurar .gitconfig' { Configure-WorkGitIdentity }
     }
@@ -1083,9 +1221,16 @@ if (Test-Phase 'WSL') {
     if ($IsPersonal) {
         Invoke-Step 'wsl.git-chefai-directory' 'Configurar identidade Git ChefAI por pasta' { Configure-ChefAiGitDirectory }
     }
+    Invoke-Step 'wsl.skills-bundle' 'Instalar skills do Codex no Windows e WSL' { Install-CodexSkillsBundle }
 }
 
 if (Test-Phase 'Final') {
+    Invoke-Step 'final.disable-web-search' 'Desativar sugestoes de pesquisa na Web no menu Iniciar' {
+        $path = 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\Explorer'
+        New-Item -Path $path -Force | Out-Null
+        New-ItemProperty -Path $path -Name 'DisableSearchBoxSuggestions' -PropertyType DWord -Value 1 -Force | Out-Null
+        Write-Info 'Reinicie a sessao do Windows para aplicar a politica de pesquisa.'
+    }
     Invoke-Step 'final.meslo-font' 'Baixar e preparar a fonte MesloLGS NF' { Download-MesloLgsNfFonts }
     Invoke-Step 'final.dracula' 'Aplicar Dracula ao perfil Arch no Windows Terminal' { Set-WindowsTerminalDracula }
     Invoke-Step 'final.checks' 'Executar verificacoes finais' { Invoke-FinalChecks }
