@@ -691,12 +691,16 @@ function Invoke-WorkModules {
                 @{ Id = 'work.module.chef-ai'; Title = 'Configurar Git do ChefAI'; Action = { Configure-GitDirectoryIdentity 'chef-ai' 'development/chef-ai' } }
             )
         }
+        '2' = @{
+            Name = 'Outserv'
+            Steps = @()
+        }
     }
 
     Write-Title 'Modulos de trabalho'
     foreach ($entry in $modules.GetEnumerator()) {
         $pending = @($entry.Value.Steps | Where-Object { -not (Test-StepComplete $_.Id) })
-        $status = if ($pending.Count -eq 0) { 'concluido' } else { 'pendente' }
+        $status = if ($entry.Value.Steps.Count -eq 0) { 'sem etapas' } elseif ($pending.Count -eq 0) { 'concluido' } else { 'pendente' }
         Write-Host "  [$($entry.Key)] $($entry.Value.Name) ($status)"
     }
     Write-Host '  [Enter] Deixar para depois'
@@ -712,6 +716,10 @@ function Invoke-WorkModules {
 
     foreach ($selection in $selected) {
         $module = $modules[$selection]
+        if ($module.Steps.Count -eq 0) {
+            Write-Info "$($module.Name) ainda nao possui etapas de configuracao."
+            continue
+        }
         foreach ($step in $module.Steps) {
             Invoke-Step $step.Id $step.Title $step.Action
         }
