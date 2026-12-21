@@ -390,18 +390,11 @@ coding_agents_phase() {
   [[ "$(id -u)" -ne 0 ]] || die "Instale os CLIs como usuario comum no WSL."
   export PATH="$HOME/.local/bin:$PATH"
 
-  if ! command -v codex >/dev/null 2>&1; then
-    log "Instalando Codex CLI no WSL pelo instalador oficial"
-    curl -fsSL https://chatgpt.com/codex/install.sh | sh
+  if ! command -v codex >/dev/null 2>&1 || ! command -v claude >/dev/null 2>&1; then
+    log "Instalando Codex e Claude Code CLI pelo yay"
+    yay -S --needed --noconfirm openai-codex claude-code
   else
-    log "Codex CLI ja esta instalado no WSL"
-  fi
-
-  if ! command -v claude >/dev/null 2>&1; then
-    log "Instalando Claude Code CLI no WSL pelo instalador oficial"
-    curl -fsSL https://claude.ai/install.sh | bash
-  else
-    log "Claude Code CLI ja esta instalado no WSL"
+    log "Codex e Claude Code CLI ja estao instalados no WSL"
   fi
 
   hash -r
