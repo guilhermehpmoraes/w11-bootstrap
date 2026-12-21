@@ -130,6 +130,30 @@ function Test-ProfileFeature([string] $Name) {
     return ($IsPersonal -and $Name -in $personalDefaults) -or ($IsWork -and $Name -in $workDefaults)
 }
 
+function Set-InternationalKeyboard {
+    $languages = Get-WinUserLanguageList
+    $targetLanguage = $languages | Where-Object LanguageTag -in @('pt-BR', 'en-US') | Select-Object -First 1
+    if (-not $targetLanguage) {
+        $languages.Add('en-US')
+        $targetLanguage = $languages[-1]
+    }
+
+    $inputTip = if ($targetLanguage.LanguageTag -eq 'pt-BR') { '0416:00020409' } else { '0409:00020409' }
+    foreach ($language in $languages) {
+        $language.InputMethodTips.Clear()
+    }
+    $targetLanguage.InputMethodTips.Add($inputTip)
+    Set-WinUserLanguageList -LanguageList $languages -Force
+    Set-WinDefaultInputMethodOverride -InputTip $inputTip
+
+    $configured = @((Get-WinUserLanguageList).InputMethodTips)
+    $default = Get-WinDefaultInputMethodOverride
+    if ($configured.Count -ne 1 -or $configured[0] -ne $inputTip -or -not $default -or $default.InputMethodTip -ne $inputTip) {
+        throw 'Nao consegui confirmar o US International como unico teclado padrao.'
+    }
+    Write-Ok 'Teclado US International configurado. Saia e entre novamente no Windows para aplicar a mudanca em aplicativos abertos.'
+}
+
 function Set-CloudflareDns {
     $adapters = @(Get-NetAdapter -Physical | Where-Object Status -eq 'Up')
     if ($adapters.Count -eq 0) {
@@ -800,7 +824,17 @@ function Invoke-WorkModules {
         }
         '2' = @{
             Name = 'Outserv'
-            Steps = @()
+            Steps = @(
+                @{
+                    Id = 'work.module.outserv.teams'
+                    Title = 'Instalar e configurar Microsoft Teams do Outserv'
+                    Action = {
+                        Install-WinGetPackage -Id 'Microsoft.Teams' -Name 'Microsoft Teams'
+                        Start-AppIfKnown 'Microsoft Teams'
+                        Wait-ManualConfirmation 'Entre no Microsoft Teams com a conta do Outserv e confirme que consegue acessar a organizacao.'
+                    }
+                }
+            )
         }
     }
 
@@ -1110,6 +1144,9 @@ if (Test-Phase 'Preflight') {
         $os = Get-CimInstance Win32_OperatingSystem
         if ([int]$os.BuildNumber -lt 22000) { throw "Windows 11 exigido; build detectado: $($os.BuildNumber)." }
         Write-Ok "$($os.Caption), build $($os.BuildNumber)."
+    }
+    Invoke-Step 'preflight.keyboard-us-international' 'Configurar teclado US International e remover outros layouts' {
+        Set-InternationalKeyboard
     }
     Invoke-Step 'preflight.cloudflare-dns' 'Configurar DNS da Cloudflare no Wi-Fi e Ethernet conectados' {
         Set-CloudflareDns

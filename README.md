@@ -43,6 +43,10 @@ Na proxima execucao, o bootstrap mostra o perfil salvo e permite continuar ou tr
 
 O perfil de trabalho pede uma confirmacao adicional de que a politica da empresa permite configurar o DNS da Cloudflare, instalar os aplicativos, habilitar WSL2 e alterar o servico SSH Agent.
 
+### Teclado US International
+
+Na fase `Preflight`, os dois perfis configuram o teclado **US International (Estados Unidos Internacional)** como padrao e removem os outros layouts da conta atual. Os idiomas preferidos do Windows sao preservados. Saia e entre novamente na sessao para aplicar a mudanca nos aplicativos abertos. A etapa tambem fica disponivel ao retomar um bootstrap anterior.
+
 ### DNS da Cloudflare
 
 Na fase `Preflight`, os dois perfis configuram os adaptadores fisicos conectados de Wi-Fi e Ethernet com `1.1.1.1` e `1.0.0.1` em IPv4 e `2606:4700:4700::1111` e `2606:4700:4700::1001` em IPv6. A etapa fica pendente se nao houver um adaptador conectado. Para voltar ao DNS atribuido pela rede, selecione **Automatico (DHCP)** na atribuicao de servidor DNS do adaptador nas Configuracoes do Windows. [Guia da Cloudflare para Windows](https://developers.cloudflare.com/1.1.1.1/setup/windows/)
@@ -94,7 +98,7 @@ O perfil **Pessoal** continua oferecendo a etapa opcional de Git por pasta para 
 
 Se `~/.gitconfig` for o link dos dotfiles, a etapa faz backup e cria um arquivo local que inclui os dotfiles, sem modifica-los. O arquivo `~/.gitconfig-chef-ai` guarda a configuracao de trabalho. Repositorios fora da pasta continuam usando a configuracao global. O GitHub CLI (`gh`) mantem sua propria conta ativa: use `gh auth login` para cada conta e `gh auth switch` para alternar; o `gh` nao troca de conta automaticamente por pasta. Remotos HTTPS tambem nao usam a chave SSH e dependem das credenciais HTTPS ativas.
 
-O modulo **Outserv** ja aparece no menu de trabalho. Suas etapas serao adicionadas conforme o ambiente for definido; por enquanto, o menu mostra `sem etapas`.
+O modulo **Outserv** instala o Microsoft Teams pelo WinGet (`Microsoft.Teams`), abre o aplicativo e aguarda a confirmacao do login com a conta do Outserv. A etapa pode ser retomada pelo menu de trabalho.
 
 ## Configuracao local opcional
 
