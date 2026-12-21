@@ -681,12 +681,12 @@ function Configure-GitDirectoryIdentity([string] $ModuleId, [string] $Directory)
 }
 
 function Configure-ChefAiGitDirectory {
-    $choice = Read-Choice 'Configurar Git de trabalho para ~/development/chef-ai/?' ([ordered]@{
+    $choice = Read-Choice 'Configurar Git de trabalho para ~/development/chefai/?' ([ordered]@{
         S = 'Sim, usar identidade e chave SSH de trabalho nessa pasta'
         N = 'Nao, manter a configuracao atual'
     })
     if ($choice -eq 'N') { Write-Info 'Configuracao Git por pasta nao alterada.'; return }
-    Configure-GitDirectoryIdentity 'chef-ai' 'development/chef-ai'
+    Configure-GitDirectoryIdentity 'chef-ai' 'development/chefai'
 }
 
 function Read-ChefAiWireGuardConfigPath {
@@ -818,7 +818,8 @@ function Invoke-WorkModules {
             Name = 'ChefAI'
             Steps = @(
                 @{ Id = 'work.module.chef-ai.vpn'; Title = 'Configurar VPN WireGuard do ChefAI'; Action = { Configure-ChefAiWireGuard } }
-                @{ Id = 'work.module.chef-ai'; Title = 'Configurar Git do ChefAI'; Action = { Configure-GitDirectoryIdentity 'chef-ai' 'development/chef-ai' } }
+                @{ Id = 'work.module.chef-ai'; Title = 'Configurar Git do ChefAI'; Action = { Configure-GitDirectoryIdentity 'chef-ai' 'development/chefai' } }
+                @{ Id = 'work.module.chef-ai.repositories'; Title = 'Clonar repositorios do ChefAI no WSL'; Action = { Invoke-WslBootstrapScript (Assert-WslUsername) @('chefai-repositories') } }
                 @{ Id = 'work.module.chef-ai.claude-desktop'; Title = 'Instalar e configurar Claude Desktop do ChefAI'; Action = { Configure-ChefAiClaudeDesktop } }
             )
         }

@@ -47,7 +47,8 @@ foreach ($testCase in @(
     }
 }
 
-function Read-Host { return '2' }
+$script:moduleSelection = '2'
+function Read-Host { return $script:moduleSelection }
 function Test-StepComplete { return $false }
 function Install-WinGetPackage([string]$Id, [string]$Name) { $script:installed = $Id }
 function Start-AppIfKnown([string]$Name) { $script:opened = $Name }
@@ -55,12 +56,14 @@ function Wait-ManualConfirmation([string]$Text) { $script:confirmed = $true }
 function Invoke-Step([string]$Id, [string]$Title, [scriptblock]$Action) {
     & $Action
     $script:completed = $Id
+    $script:steps += $Id
 }
 
 try {
     $script:installed = $null
     $script:opened = $null
     $script:completed = $null
+    $script:steps = @()
     $script:confirmed = $false
     Invoke-WorkModules
     Assert-Equal $script:installed 'Microsoft.Teams' 'Selecting Outserv must install Teams'
@@ -71,6 +74,32 @@ try {
 } catch {
     $failures++
     Write-Host "FAIL: Outserv Teams setup: $_"
+}
+
+function Configure-ChefAiWireGuard {}
+function Configure-ChefAiClaudeDesktop {}
+function Configure-GitDirectoryIdentity([string]$ModuleId, [string]$Directory) { $script:gitDirectory = $Directory }
+function Assert-WslUsername { return 'test-user' }
+function Invoke-WslBootstrapScript([string]$LinuxUser, [string[]]$ScriptArguments) {
+    $script:cloneUser = $LinuxUser
+    $script:clonePhase = $ScriptArguments -join ','
+}
+
+try {
+    $script:moduleSelection = '1'
+    $script:steps = @()
+    $script:gitDirectory = $null
+    $script:clonePhase = $null
+    $script:cloneUser = $null
+    Invoke-WorkModules
+    Assert-Equal $script:gitDirectory 'development/chefai' 'ChefAI Git identity must use the clone directory'
+    Assert-Equal $script:clonePhase 'chefai-repositories' 'ChefAI must invoke the repository clone phase'
+    Assert-Equal $script:cloneUser 'test-user' 'Cloning must run as the WSL user'
+    if ($script:steps -notcontains 'work.module.chef-ai.repositories') { throw 'The clone phase must have a resumable step.' }
+    Write-Host 'PASS: ChefAI repository setup'
+} catch {
+    $failures++
+    Write-Host "FAIL: ChefAI repository setup: $_"
 }
 
 if ($failures) { throw "$failures test(s) failed." }

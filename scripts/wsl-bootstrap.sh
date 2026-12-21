@@ -323,7 +323,67 @@ git_directory_identity_phase() {
   git config --file "$target" --replace-all commit.gpgsign true
   git config --file "$target" --replace-all core.sshCommand "ssh -o IdentitiesOnly=yes -i $HOME/$auth_key"
   git config --file "$gitconfig" --replace-all "includeIf.gitdir:$HOME/$directory/.path" "$target"
+  if [[ "$module_id" == 'chef-ai' ]]; then
+    git config --file "$gitconfig" --replace-all "includeIf.gitdir:$HOME/development/chef-ai/.path" "$target"
+  fi
   log "Identidade Git configurada para $HOME/$directory/"
+}
+
+chefai_repositories_phase() {
+  [[ "$(id -u)" -ne 0 ]] || die "Execute esta etapa como usuario comum."
+  local organization='Chefai-Solucoes' directory="$HOME/development/chefai" legacy="$HOME/development/chef-ai"
+  local identity="$HOME/.gitconfig-chef-ai" gitconfig="$HOME/.gitconfig" ssh_command repositories repository name path origin expected staging
+  [[ -f "$identity" && -f "$gitconfig" && ! -L "$gitconfig" ]] || die "Conclua a etapa de identidade Git do ChefAI primeiro."
+  ssh_command=$(git config --file "$identity" --get core.sshCommand) || die "Configure a chave SSH do ChefAI primeiro."
+  [[ -n "$ssh_command" ]] || die "A chave SSH do ChefAI nao foi configurada."
+  export SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-$HOME/.ssh/agent.sock}"
+
+  if [[ "$(gh api --hostname github.com "user/memberships/orgs/$organization" --jq .state 2>/dev/null)" != 'active' ]]; then
+    log "Selecione a conta GitHub do ChefAI"
+    gh auth switch --hostname github.com || gh auth login --hostname github.com
+    [[ "$(gh api --hostname github.com "user/memberships/orgs/$organization" --jq .state)" == 'active' ]] || die "A conta GitHub ativa precisa ter acesso a organizacao $organization."
+  fi
+
+  repositories=$(gh api --hostname github.com --paginate "orgs/$organization/repos?type=all&per_page=100" --jq '.[].ssh_url') || \
+    die "Nao consegui listar todos os repositorios do ChefAI."
+  [[ -n "$repositories" ]] || die "Nenhum repositorio retornado. Confira o acesso da conta GitHub do ChefAI."
+
+  mkdir -p "$HOME/development"
+  if [[ -d "$legacy" && ! -e "$directory" && ! -L "$directory" ]]; then
+    ln -s chef-ai "$directory"
+  fi
+  mkdir -p "$directory"
+  git config --file "$gitconfig" --replace-all "includeIf.gitdir:$directory/.path" "$identity"
+  git config --file "$gitconfig" --replace-all "includeIf.gitdir:$legacy/.path" "$identity"
+
+  while IFS= read -r repository; do
+    [[ "$repository" =~ ^git@github\.com:Chefai-Solucoes/[A-Za-z0-9._-]+\.git$ ]] || die "URL de repositorio inesperada: $repository"
+    name=${repository##*/}
+    name=${name%.git}
+    [[ "$name" != '.' && "$name" != '..' ]] || die "Nome de repositorio invalido."
+    path="$directory/$name"
+    if [[ -e "$path" || -L "$path" ]]; then
+      [[ -e "$path/.git" ]] || die "O caminho $path existe e nao e um repositorio Git."
+      origin=$(git -C "$path" remote get-url origin) || die "O repositorio $path nao possui remote origin."
+      expected=${repository#git@github.com:}
+      expected=${expected%.git}
+      case "${origin,,}" in
+        "git@github.com:${expected,,}"|"git@github.com:${expected,,}.git"|"https://github.com/${expected,,}"|"https://github.com/${expected,,}.git"|"ssh://git@github.com/${expected,,}"|"ssh://git@github.com/${expected,,}.git") log "Ja clonado: $name" ;;
+        *) die "O repositorio $path possui uma origem diferente da esperada." ;;
+      esac
+      continue
+    fi
+    staging=$(mktemp -d -- "$directory/.${name}.clone.XXXXXX")
+    if ! git -c "core.sshCommand=$ssh_command" clone -- "$repository" "$staging"; then
+      rm -rf -- "$staging"
+      die "Falha ao clonar $name; tente novamente apos verificar o SSH do ChefAI."
+    fi
+    if ! mv -T -n -- "$staging" "$path" || [[ -e "$staging" ]]; then
+      rm -rf -- "$staging"
+      die "Nao consegui concluir a clonagem de $name; o destino foi alterado durante a etapa."
+    fi
+  done <<< "$repositories"
+  log "Repositorios do ChefAI disponiveis em $directory/"
 }
 
 bridge_phase() {
@@ -413,6 +473,11 @@ case "${1:-}" in
     [[ $# -eq 6 ]] || die "Uso: git-directory-identity MODULO DIRETORIO NOME EMAIL CHAVE_AUTH CHAVE_ASSINATURA"
     git_directory_identity_phase "$@"
     ;;
+  chefai-repositories)
+    shift
+    [[ $# -eq 0 ]] || die "Uso: chefai-repositories"
+    chefai_repositories_phase
+    ;;
   git-work-signing)
     shift
     [[ $# -eq 1 ]] || die "Uso: git-work-signing PUBLIC_KEY"
@@ -429,6 +494,6 @@ case "${1:-}" in
     bridge_phase "$@"
     ;;
   *)
-    die "Fase desconhecida. Use root, user, git-identity, git-work-signing ou bridge."
+    die "Fase desconhecida. Use root, user, git-identity, git-directory-identity, git-work-signing, chefai-repositories, docker ou bridge."
     ;;
 esac
