@@ -472,6 +472,48 @@ function Invoke-WslBootstrapScript {
     if ($LASTEXITCODE -ne 0) { throw "Bootstrap WSL terminou com codigo $LASTEXITCODE." }
 }
 
+function Install-CodingAgentClis {
+    $installers = @(
+        @{ Name = 'Codex CLI'; Command = 'codex'; Uri = 'https://chatgpt.com/codex/install.ps1' }
+        @{ Name = 'Claude Code CLI'; Command = 'claude'; Uri = 'https://claude.ai/install.ps1' }
+    )
+
+    foreach ($installer in $installers) {
+        if (-not (Get-Command -Name $installer.Command -ErrorAction SilentlyContinue)) {
+            Write-Info "Instalando $($installer.Name) no Windows pelo instalador oficial..."
+            $scriptContent = Invoke-RestMethod -Uri $installer.Uri
+            if ([string]::IsNullOrWhiteSpace([string]$scriptContent)) {
+                throw "O instalador oficial de $($installer.Name) retornou um arquivo vazio."
+            }
+            Invoke-Expression ([string]$scriptContent)
+        } else {
+            Write-Info "$($installer.Name) ja esta instalado no Windows."
+        }
+
+        $userPath = [Environment]::GetEnvironmentVariable('Path', [EnvironmentVariableTarget]::User)
+        foreach ($pathEntry in @($userPath -split ';' | Where-Object { $_ })) {
+            if (($env:Path -split ';') -notcontains $pathEntry) { $env:Path += ";$pathEntry" }
+        }
+
+        $command = Get-Command -Name $installer.Command -ErrorAction SilentlyContinue
+        if (-not $command) {
+            throw "$($installer.Name) foi instalado, mas nao esta no PATH. Feche e reabra o PowerShell e retome o bootstrap."
+        }
+        Invoke-Native $command.Source @('--version')
+    }
+
+    $username = Assert-WslUsername
+    Invoke-WslBootstrapScript $username @('coding-agents')
+
+    Wait-ManualConfirmation @"
+Os CLIs do Codex e do Claude Code estao instalados no Windows e no WSL.
+Se ainda nao estiverem autenticados, abra um terminal em cada ambiente e inicie:
+  codex   (entre com sua conta ChatGPT se solicitado)
+  claude  (use /login se solicitado)
+Feche as sessoes e volte aqui para continuar.
+"@
+}
+
 function Initialize-WslDistribution([string] $Distribution) {
     Write-Info "Abrindo o primeiro boot oficial do $Distribution."
     try {
@@ -595,14 +637,12 @@ function Install-CodexSkillsBundle {
     if (-not $codePath) { throw 'VS Code nao encontrado. Conclua a instalacao na fase Apps.' }
     Invoke-Native $codePath @('--install-extension', 'ms-vscode-remote.remote-wsl')
 
-    $wslCode = Convert-WindowsFilePathToWsl -Path (Join-Path (Split-Path -Parent $codePath) 'code') -Distribution $distribution -LinuxUser $username
-    Invoke-Native wsl.exe @('-d', $distribution, '-u', $username, '--exec', $wslCode, '--install-extension', 'openai.chatgpt')
-
     Wait-ManualConfirmation @"
-No Codex App do Windows, entre na sua conta e conclua a configuracao do runtime.
-No VS Code, conecte-se a distribuicao '$distribution', abra a extensao Codex na janela remota e entre na sua conta.
-O bundle instala o perfil completo, incluindo as regras de Git Flow no WSL. Confira https://github.com/guilhermehpmoraes/skills-bundle.
-Confirme quando os dois ambientes do Codex estiverem prontos. A instalacao do bundle sera automatica.
+No Codex App do Windows, conclua a configuracao do runtime usado pelas ferramentas do skills-bundle.
+Confirme que Codex e Claude Code CLI abriram e estao autenticados no Windows e no WSL.
+O bootstrap instala somente a extensao WSL do VS Code; os agentes ficam disponiveis pelos CLIs.
+O bundle instala os perfis do Codex no Windows e WSL e o perfil do Claude Code no WSL, incluindo as regras de Git Flow.
+Confira https://github.com/guilhermehpmoraes/skills-bundle e confirme para instalar.
 "@
 
     $tempRoot = (Resolve-Path -LiteralPath $env:TEMP).Path
@@ -610,7 +650,7 @@ Confirme quando os dois ambientes do Codex estiverem prontos. A instalacao do bu
     try {
         Invoke-Native $git.Source @('clone', '--depth', '1', 'https://github.com/guilhermehpmoraes/skills-bundle.git', $checkout)
         $installer = Join-Path $checkout 'install.ps1'
-        Invoke-Native powershell.exe @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-Distro', $distribution)
+        Invoke-Native powershell.exe @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-Distro', $distribution, '-Claude')
     } finally {
         $resolvedCheckout = (Resolve-Path -LiteralPath $checkout).Path
         if ((Split-Path -Parent $resolvedCheckout) -eq $tempRoot -and $resolvedCheckout -eq $checkout) {
@@ -1259,7 +1299,8 @@ if (Test-Phase 'WSL') {
     if ($IsPersonal) {
         Invoke-Step 'wsl.git-chefai-directory' 'Configurar identidade Git ChefAI por pasta' { Configure-ChefAiGitDirectory }
     }
-    Invoke-Step 'wsl.skills-bundle' 'Instalar skills do Codex no Windows e WSL' { Install-CodexSkillsBundle }
+    Invoke-Step 'wsl.coding-agent-clis' 'Instalar Codex CLI e Claude Code CLI no Windows e WSL' { Install-CodingAgentClis }
+    Invoke-Step 'wsl.skills-bundle-cli' 'Instalar skills do Codex e Claude Code' { Install-CodexSkillsBundle }
 }
 
 if (Test-Phase 'Final') {

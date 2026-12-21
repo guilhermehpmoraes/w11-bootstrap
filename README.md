@@ -75,6 +75,8 @@ O fluxo inclui WinRAR, WhatsApp, Google Remote Desktop e o aplicativo unificado 
 
 WhatsApp e ChatGPT sao instalados pelos IDs oficiais da Microsoft Store. O aplicativo atual do ChatGPT tambem inclui o Codex. Como o Google Remote Desktop exige vincular o host a uma conta e definir um PIN, o bootstrap abre o site oficial e aguarda a conclusao assistida.
 
+Na fase `WSL`, o bootstrap instala o Codex CLI e o Claude Code CLI tanto no Windows quanto no Arch/WSL. A autenticacao e feita pelo primeiro uso de cada CLI em cada ambiente. Os CLIs usam os arquivos e memorias locais do proprio ambiente; Windows e WSL mantem perfis separados.
+
 Durante a configuracao dos dotfiles, o perfil pergunta qual conta GitHub usar:
 
 - **Pessoal:** mantem `~/.gitconfig` como link gerenciado pelo pacote `git` dos dotfiles.
@@ -161,11 +163,13 @@ Os dois perfis usam a imagem oficial `archlinux`, configuram `en_US.UTF-8` e `pt
 
 Uma etapa independente instala `github-cli` com `yay` e, se necessario, executa `gh auth login` interativamente para `github.com`. Uma autenticacao existente e mantida; a etapa tambem aparece ao retomar um bootstrap anterior. Para adicionar outra conta, execute `gh auth login` novamente no WSL.
 
-### Skills do Codex (Pessoal e Trabalho)
+### Codex CLI, Claude Code CLI e skills (Pessoal e Trabalho)
 
-Ao final da fase `WSL`, ambos os perfis instalam o [skills-bundle](https://github.com/guilhermehpmoraes/skills-bundle) no Windows nativo e no WSL2. A etapa prepara Python, Git e curl no Arch e instala o Git for Windows, se necessario. Tambem instala as extensoes WSL no VS Code do Windows e Codex na distribuicao configurada. Antes da instalacao do bundle, conclua a configuracao do runtime do Codex App e faca login no Codex nos dois ambientes.
+Ao final da fase `WSL`, ambos os perfis instalam o [skills-bundle](https://github.com/guilhermehpmoraes/skills-bundle) no Windows nativo e no WSL2. A etapa instala os CLIs oficiais do Codex e do Claude Code nos dois ambientes, prepara Python, Git e curl no Arch e instala o Git for Windows, se necessario. Tambem instala a extensao WSL do VS Code no Windows para conectar o editor a distribuicao. O bootstrap nao instala as extensoes Codex ou Claude Code do VS Code.
 
-O bootstrap baixa a versao atual do bundle e executa seu instalador oficial, que instala e verifica as skills e o plugin Superpowers, configura a memoria de cada ambiente e aplica as regras de Git Flow no WSL. A etapa so e concluida quando o instalador retorna sucesso nos dois ambientes. Se for pulada ou falhar, retome o bootstrap para tentar novamente.
+Antes do bundle, conclua a configuracao do runtime no Codex App do Windows, necessaria para as ferramentas auxiliares do instalador. Em cada ambiente, abra `codex` e `claude` e autentique se solicitado. O bootstrap baixa a versao atual do bundle e executa seu instalador oficial com o perfil de Claude Code habilitado. Ele instala e verifica as skills e o plugin Superpowers, configura a memoria de cada ambiente e aplica as regras de Git Flow no WSL. A etapa so e concluida quando o instalador retorna sucesso nos dois ambientes do Codex e no perfil Claude do WSL. Se for pulada ou falhar, retome o bootstrap para tentar novamente.
+
+Os perfis de Codex do Windows e do WSL ficam separados, assim como os CLIs e as memorias. O perfil Claude do bundle e instalado no WSL, com memoria independente. No terminal integrado do VS Code conectado ao WSL, rode `codex` ou `claude`; em um terminal local do Windows, use os mesmos comandos para as instalacoes nativas.
 
 ### Configuracao do Arch e do SSH Agent
 

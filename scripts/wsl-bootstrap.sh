@@ -386,6 +386,31 @@ chefai_repositories_phase() {
   log "Repositorios do ChefAI disponiveis em $directory/"
 }
 
+coding_agents_phase() {
+  [[ "$(id -u)" -ne 0 ]] || die "Instale os CLIs como usuario comum no WSL."
+  export PATH="$HOME/.local/bin:$PATH"
+
+  if ! command -v codex >/dev/null 2>&1; then
+    log "Instalando Codex CLI no WSL pelo instalador oficial"
+    curl -fsSL https://chatgpt.com/codex/install.sh | sh
+  else
+    log "Codex CLI ja esta instalado no WSL"
+  fi
+
+  if ! command -v claude >/dev/null 2>&1; then
+    log "Instalando Claude Code CLI no WSL pelo instalador oficial"
+    curl -fsSL https://claude.ai/install.sh | bash
+  else
+    log "Claude Code CLI ja esta instalado no WSL"
+  fi
+
+  hash -r
+  command -v codex >/dev/null 2>&1 || die "Codex CLI nao apareceu no PATH do WSL."
+  command -v claude >/dev/null 2>&1 || die "Claude Code CLI nao apareceu no PATH do WSL."
+  codex --version
+  claude --version
+}
+
 bridge_phase() {
   local username="$1" npiperelay="$2" escaped_npiperelay
   valid_user "$username"
@@ -478,6 +503,11 @@ case "${1:-}" in
     [[ $# -eq 0 ]] || die "Uso: chefai-repositories"
     chefai_repositories_phase
     ;;
+  coding-agents)
+    shift
+    [[ $# -eq 0 ]] || die "Uso: coding-agents"
+    coding_agents_phase
+    ;;
   git-work-signing)
     shift
     [[ $# -eq 1 ]] || die "Uso: git-work-signing PUBLIC_KEY"
@@ -494,6 +524,6 @@ case "${1:-}" in
     bridge_phase "$@"
     ;;
   *)
-    die "Fase desconhecida. Use root, user, git-identity, git-directory-identity, git-work-signing, chefai-repositories, docker ou bridge."
+    die "Fase desconhecida. Use root, user, git-identity, git-directory-identity, git-work-signing, chefai-repositories, coding-agents, docker ou bridge."
     ;;
 esac
