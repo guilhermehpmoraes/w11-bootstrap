@@ -707,41 +707,11 @@ function Configure-WslGitHubCli {
 }
 
 function Configure-WorkGitIdentity {
-    $distribution = [string]$Config.Wsl.Distribution
     $username = Assert-WslUsername
-    $choice = Read-Choice 'Qual conta GitHub deve ser usada neste notebook?' ([ordered]@{
-        P = 'Pessoal: manter o .gitconfig exatamente como esta nos dotfiles'
-        T = 'Trabalho: criar uma excecao local sem alterar o repositorio de dotfiles'
-    })
-
-    if ($choice -eq 'P') {
-        Invoke-WslBootstrapScript $username @('git-identity', 'dotfiles')
-        $script:State.Data.WorkGitIdentityMode = 'dotfiles'
-        Save-State
-        Write-Ok 'O .gitconfig pessoal continuara sendo gerenciado pelos dotfiles.'
-        return
-    }
-
-    $gitName = ''
-    while ([string]::IsNullOrWhiteSpace($gitName) -or $gitName -match '[\x00-\x1F]') {
-        $gitName = (Read-Host 'Nome para autoria dos commits da conta de trabalho').Trim()
-        if ([string]::IsNullOrWhiteSpace($gitName) -or $gitName -match '[\x00-\x1F]') {
-            Write-Warn 'Informe um nome valido em uma unica linha.'
-        }
-    }
-
-    $gitEmail = ''
-    while ($gitEmail -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') {
-        $gitEmail = (Read-Host 'E-mail da conta GitHub de trabalho').Trim()
-        if ($gitEmail -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') {
-            Write-Warn 'Informe um e-mail valido.'
-        }
-    }
-
-    Invoke-WslBootstrapScript $username @('git-identity', 'work', $gitName, $gitEmail)
-    $script:State.Data.WorkGitIdentityMode = 'work'
+    Invoke-WslBootstrapScript $username @('git-identity', 'dotfiles')
+    $script:State.Data.WorkGitIdentityMode = 'dotfiles'
     Save-State
-    Write-Ok 'Excecao local criada. O repositorio de dotfiles nao foi alterado.'
+    Write-Ok 'A identidade Git pessoal continua como padrao. Modulos de trabalho aplicam suas identidades somente nas pastas correspondentes.'
 }
 
 function Configure-GitDirectoryIdentity([string] $ModuleId, [string] $Directory) {
@@ -892,7 +862,7 @@ function Invoke-WorkModules {
             Name = 'ChefAI'
             Steps = @(
                 @{ Id = 'work.module.chef-ai.vpn'; Title = 'Configurar VPN WireGuard do ChefAI'; Action = { Configure-ChefAiWireGuard } }
-                @{ Id = 'work.module.chef-ai'; Title = 'Configurar Git do ChefAI'; Action = { Configure-GitDirectoryIdentity 'chef-ai' 'development/chefai' } }
+                @{ Id = 'work.module.chef-ai-git-directory'; Title = 'Configurar Git do ChefAI'; Action = { Configure-GitDirectoryIdentity 'chef-ai' 'development/chefai' } }
                 @{ Id = 'work.module.chef-ai.repositories'; Title = 'Clonar repositorios do ChefAI no WSL'; Action = { Invoke-WslBootstrapScript (Assert-WslUsername) @('chefai-repositories') } }
                 @{ Id = 'work.module.chef-ai.claude-desktop'; Title = 'Instalar e configurar Claude Desktop do ChefAI'; Action = { Configure-ChefAiClaudeDesktop } }
             )
@@ -1331,7 +1301,7 @@ if (Test-Phase 'WSL') {
     Invoke-Step 'wsl.environment' 'Instalar yay, Zsh e aplicar dotfiles' { Configure-WslUserEnvironment }
     Invoke-Step 'wsl.github-cli' 'Instalar GitHub CLI e autenticar' { Configure-WslGitHubCli }
     if (Test-ProfileFeature 'WorkGitIdentity') {
-        Invoke-Step 'wsl.git-identity' 'Escolher conta GitHub e configurar .gitconfig' { Configure-WorkGitIdentity }
+        Invoke-Step 'wsl.git-identity-personal' 'Manter a identidade Git pessoal como padrao' { Configure-WorkGitIdentity }
     }
     $signingTitle = if ($IsWork) { 'Configurar assinatura Git SSH de trabalho' } else { 'Configurar assinatura Git com chave SSH' }
     Invoke-Step 'wsl.git-signing' $signingTitle { Configure-GitSigning }
