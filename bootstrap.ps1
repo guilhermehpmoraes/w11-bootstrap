@@ -951,8 +951,13 @@ function Convert-WindowsFilePathToWsl {
 
 function Configure-BitwardenWslBridge {
     if (-not [bool]$Config.Wsl.ConfigureBitwardenSshBridge) { Write-Info 'Bridge desabilitado no config.'; return }
-    Install-WinGetPackage -Id 'albertony.npiperelay' -Name 'npiperelay'
     $npiperelay = Get-NpiperelayPath
+    if ($npiperelay) {
+        Write-Info "Reutilizando npiperelay ja instalado no escopo do usuario: $npiperelay"
+    } else {
+        Install-WinGetPackage -Id 'albertony.npiperelay' -Name 'npiperelay'
+        $npiperelay = Get-NpiperelayPath
+    }
     if (-not $npiperelay) { throw 'npiperelay.exe instalado, mas nao localizado.' }
 
     $distribution = [string]$Config.Wsl.Distribution

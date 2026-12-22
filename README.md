@@ -9,7 +9,7 @@ Existe um unico script para os dois ambientes. A primeira tela pergunta qual per
 | Pessoal | DNS da Cloudflare, PowerShell 7, WinRAR, Bitwarden, Edge, DBeaver, Postman, WhatsApp, Google Remote Desktop, ChatGPT/Codex, Google Drive, Discord, Notion, Steam, Nuvio, Playnite, VS Code, Windows Terminal/Dracula, MSI Afterburner, NVIDIA e Arch/WSL2 |
 | Trabalho | DNS da Cloudflare, PowerShell 7, WinRAR, Bitwarden, Edge, DBeaver, Postman, WhatsApp, Google Remote Desktop, ChatGPT/Codex, Notion, VS Code, Windows Terminal/Dracula e Arch/WSL2 |
 
-O script para nos pontos que exigem intervencao humana, como login, Windows Hello, instalacao da fonte, configuracao visual do Terminal, SSH Agent, reinicializacao e confirmacao do debloat. O progresso e salvo localmente.
+O script para nos pontos que exigem intervencao humana, como login, Windows Hello, instalacao da fonte, configuracao visual do Terminal, SSH Agent, reinicializacao e confirmacao do debloat. O VS Code e instalado sem abrir nem pedir login; a conta pode ser configurada depois no WSL. O progresso e salvo localmente.
 
 ## Estrutura
 
@@ -189,7 +189,7 @@ O `yay` sempre roda como usuario comum. A configuracao padrao libera sem senha s
 PasswordlessPacman = $false
 ```
 
-O bridge entre o Bitwarden no Windows e o WSL usa `albertony.npiperelay`, `socat` e um servico de usuario do systemd. O socket Linux fica em `~/.ssh/agent.sock`.
+O bridge entre o Bitwarden no Windows e o WSL usa `albertony.npiperelay`, `socat` e um servico de usuario do systemd. Se `npiperelay` ja estiver instalado no escopo do usuario, o bootstrap reutiliza o executavel existente em vez de pedir ao WinGet elevado que tente atualiza-lo. O socket Linux fica em `~/.ssh/agent.sock`.
 
 O servico e iniciado depois que o primeiro shell WSL importa `WSL_INTEROP`, necessario para executar o `npiperelay.exe`. O bootstrap testa primeiro `ssh-add -l` no Windows e depois tenta a bridge no WSL por ate dez segundos. A janela de autorizacao depende da opcao **Ask for authorization when using SSH agent** do Bitwarden.
 

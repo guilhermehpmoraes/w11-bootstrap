@@ -48,7 +48,7 @@
                 @{ Name = 'Steam';            Id = 'Valve.Steam';                Login = $true  }
                 @{ Name = 'Nuvio';            Id = 'NuvioMedia.NuvioDesktop';  Login = $true  }
                 @{ Name = 'Playnite';         Id = 'Playnite.Playnite';          Login = $false }
-                @{ Name = 'VS Code';          Id = 'Microsoft.VisualStudioCode'; Login = $true  }
+                @{ Name = 'VS Code';          Id = 'Microsoft.VisualStudioCode'; Login = $false }
                 @{ Name = 'Windows Terminal'; Id = 'Microsoft.WindowsTerminal';  Login = $false }
                 @{ Name = 'MSI Afterburner';  Id = 'Guru3D.Afterburner';          Login = $false }
             )
@@ -92,7 +92,7 @@
                 @{ Name = 'Google Remote Desktop';                                  Login = $false }
                 @{ Name = 'ChatGPT';               Id = '9PLM9XGG6VKS';                Source = 'msstore'; Login = $true  }
                 @{ Name = 'Notion';           Id = 'Notion.Notion';              Login = $true  }
-                @{ Name = 'VS Code';          Id = 'Microsoft.VisualStudioCode'; Login = $true  }
+                @{ Name = 'VS Code';          Id = 'Microsoft.VisualStudioCode'; Login = $false }
                 @{ Name = 'Windows Terminal'; Id = 'Microsoft.WindowsTerminal';  Login = $false }
             )
         }
