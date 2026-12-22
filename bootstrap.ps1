@@ -489,6 +489,42 @@ function Invoke-WslBootstrapScript {
     if ($LASTEXITCODE -ne 0) { throw "Bootstrap WSL terminou com codigo $LASTEXITCODE." }
 }
 
+function Invoke-WindowsPowerShellInstaller([string] $InstallerName, [string] $ScriptContent) {
+    $shell = Get-Command pwsh.exe -ErrorAction SilentlyContinue
+    if (-not $shell) { $shell = Get-Command powershell.exe -ErrorAction SilentlyContinue }
+    if (-not $shell) { throw 'PowerShell nao encontrado para executar o instalador oficial.' }
+
+    $scriptPath = Join-Path ([System.IO.Path]::GetTempPath()) ('w11-bootstrap-installer-' + [guid]::NewGuid().ToString('N') + '.ps1')
+    try {
+        [System.IO.File]::WriteAllText($scriptPath, $ScriptContent, [System.Text.UTF8Encoding]::new($false))
+        Write-Info "Executando o instalador de $InstallerName em um processo PowerShell limpo..."
+        Invoke-Native $shell.Source @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $scriptPath)
+    } finally {
+        Remove-Item -LiteralPath $scriptPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Add-UserPathEntry([string] $PathEntry) {
+    $normalizedEntry = $PathEntry.Trim().Trim('"').TrimEnd([char]'\')
+    if ([string]::IsNullOrWhiteSpace($normalizedEntry)) { return }
+
+    $userPath = [Environment]::GetEnvironmentVariable('Path', [EnvironmentVariableTarget]::User)
+    $userPathEntries = @($userPath -split ';' | Where-Object { $_ })
+    $alreadyInUserPath = @($userPathEntries | Where-Object {
+        $_.Trim().Trim('"').TrimEnd([char]'\') -ieq $normalizedEntry
+    }).Count -gt 0
+    if (-not $alreadyInUserPath) {
+        $userPathEntries += $normalizedEntry
+        [Environment]::SetEnvironmentVariable('Path', ($userPathEntries -join ';'), [EnvironmentVariableTarget]::User)
+    }
+
+    $processPathEntries = @($env:Path -split ';' | Where-Object { $_ })
+    $alreadyInProcessPath = @($processPathEntries | Where-Object {
+        $_.Trim().Trim('"').TrimEnd([char]'\') -ieq $normalizedEntry
+    }).Count -gt 0
+    if (-not $alreadyInProcessPath) { $env:Path = (($processPathEntries + $normalizedEntry) -join ';') }
+}
+
 function Install-CodingAgentClis {
     $installers = @(
         @{ Name = 'Codex CLI'; Command = 'codex'; Uri = 'https://chatgpt.com/codex/install.ps1' }
@@ -502,9 +538,16 @@ function Install-CodingAgentClis {
             if ([string]::IsNullOrWhiteSpace([string]$scriptContent)) {
                 throw "O instalador oficial de $($installer.Name) retornou um arquivo vazio."
             }
-            Invoke-Expression ([string]$scriptContent)
+            Invoke-WindowsPowerShellInstaller $installer.Name ([string]$scriptContent)
         } else {
             Write-Info "$($installer.Name) ja esta instalado no Windows."
+        }
+
+        $localBin = Join-Path $env:USERPROFILE '.local\bin'
+        if (Test-Path -LiteralPath $localBin -PathType Container) {
+            $localCommand = Get-ChildItem -LiteralPath $localBin -File -ErrorAction SilentlyContinue |
+                Where-Object BaseName -eq $installer.Command | Select-Object -First 1
+            if ($localCommand) { Add-UserPathEntry $localBin }
         }
 
         $userPath = [Environment]::GetEnvironmentVariable('Path', [EnvironmentVariableTarget]::User)
@@ -654,14 +697,14 @@ function Install-CodexSkillsBundle {
     if (-not $codePath) { throw 'VS Code nao encontrado. Conclua a instalacao na fase Apps.' }
     Invoke-Native $codePath @('--install-extension', 'ms-vscode-remote.remote-wsl')
 
-    Wait-ManualConfirmation @"
-No Codex App do Windows, conclua a configuracao do runtime usado pelas ferramentas do skills-bundle.
-Confirme que Codex e Claude Code CLI abriram e estao autenticados no Windows e no WSL.
-O bootstrap instala as extensoes Codex e Claude Code no VS Code do Windows e na extensao remota do WSL,
-para que os CLIs possam receber contexto do editor, como o arquivo ativo e o trecho selecionado.
-O bundle instala os perfis do Codex no Windows e WSL e o perfil do Claude Code no WSL, incluindo as regras de Git Flow.
-Confira https://github.com/guilhermehpmoraes/skills-bundle e confirme para instalar.
-"@
+    $runtime = Join-Path $HOME '.cache\codex-runtimes\codex-primary-runtime\dependencies'
+    $runtimePython = Join-Path $runtime 'python\python.exe'
+    $runtimeNode = Join-Path $runtime 'node\bin\node.exe'
+    if (-not (Test-Path -LiteralPath $runtimePython -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $runtimeNode -PathType Leaf)) {
+        throw 'O runtime do Codex App ainda nao esta pronto. Abra o Codex App do Windows, conclua a configuracao inicial e retome esta etapa; a instalacao do bundle sera automatica.'
+    }
+    Write-Info 'Runtime do Codex App detectado; instalando o bundle automaticamente no Windows e no WSL...'
 
     $tempRoot = (Resolve-Path -LiteralPath $env:TEMP).Path
     $checkout = (New-Item -ItemType Directory -Path (Join-Path $tempRoot ('w11-bootstrap-skills-' + [guid]::NewGuid()))).FullName
