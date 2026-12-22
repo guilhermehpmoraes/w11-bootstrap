@@ -7,7 +7,7 @@ Existe um unico script para os dois ambientes. A primeira tela pergunta qual per
 | Perfil | Aplicativos e configuracoes |
 | --- | --- |
 | Pessoal | DNS da Cloudflare, PowerShell 7, WinRAR, Bitwarden, Edge, DBeaver, Postman, WhatsApp, Google Remote Desktop, ChatGPT/Codex, Google Drive, Discord, Notion, Steam, Nuvio, Playnite, VS Code, Windows Terminal/Dracula, MSI Afterburner, NVIDIA e Arch/WSL2 |
-| Trabalho | DNS da Cloudflare, PowerShell 7, WinRAR, Bitwarden, Edge, DBeaver, Postman, WhatsApp, Google Remote Desktop, ChatGPT/Codex, Notion, VS Code, Windows Terminal/Dracula e Arch/WSL2 |
+| Trabalho | DNS da Cloudflare, PowerShell 7, WinRAR, Bitwarden, Edge, DBeaver, Postman, WhatsApp, Google Remote Desktop, ChatGPT/Codex, Google Drive, Notion, VS Code, Windows Terminal/Dracula e Arch/WSL2 |
 
 O script para nos pontos que exigem intervencao humana, como login, Windows Hello, instalacao da fonte, configuracao visual do Terminal, SSH Agent, reinicializacao e confirmacao do debloat. O VS Code e instalado sem abrir nem pedir login; a conta pode ser configurada depois no WSL. O progresso e salvo localmente.
 
@@ -71,7 +71,7 @@ Na fase `Apps`, o bootstrap instala o Nuvio Desktop pelo WinGet (`NuvioMedia.Nuv
 
 ### Trabalho
 
-O fluxo inclui WinRAR, WhatsApp, Google Remote Desktop e o aplicativo unificado ChatGPT/Codex. Jogos, launchers, Google Drive, Nuvio, Playnite, NVIDIA e Afterburner ficam no perfil Pessoal. O WSL mantem Zsh/Powerlevel10k, autosuggestions, syntax highlighting, asdf, neofetch, gitflow, dotfiles, Stow e o bridge SSH do Bitwarden.
+O fluxo inclui WinRAR, WhatsApp, Google Remote Desktop, o aplicativo unificado ChatGPT/Codex e Google Drive. Jogos, launchers, Nuvio, Playnite, NVIDIA e Afterburner ficam no perfil Pessoal. O WSL mantem Zsh/Powerlevel10k, autosuggestions, syntax highlighting, asdf, neofetch, gitflow, dotfiles, Stow e o bridge SSH do Bitwarden.
 
 WhatsApp e ChatGPT sao instalados pelos IDs oficiais da Microsoft Store. O aplicativo atual do ChatGPT tambem inclui o Codex. Como o Google Remote Desktop exige vincular o host a uma conta e definir um PIN, o bootstrap abre o site oficial e aguarda a conclusao assistida.
 

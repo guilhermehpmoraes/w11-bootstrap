@@ -91,6 +91,7 @@
                 @{ Name = 'WhatsApp';              Id = '9NKSQGP7F2NH';                Source = 'msstore'; Login = $true  }
                 @{ Name = 'Google Remote Desktop';                                  Login = $false }
                 @{ Name = 'ChatGPT';               Id = '9PLM9XGG6VKS';                Source = 'msstore'; Login = $true  }
+                @{ Name = 'Google Drive';     Id = 'Google.GoogleDrive';         Login = $true  }
                 @{ Name = 'Notion';           Id = 'Notion.Notion';              Login = $true  }
                 @{ Name = 'VS Code';          Id = 'Microsoft.VisualStudioCode'; Login = $false }
                 @{ Name = 'Windows Terminal'; Id = 'Microsoft.WindowsTerminal';  Login = $false }
