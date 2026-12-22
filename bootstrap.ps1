@@ -640,7 +640,8 @@ function Install-CodexSkillsBundle {
     Wait-ManualConfirmation @"
 No Codex App do Windows, conclua a configuracao do runtime usado pelas ferramentas do skills-bundle.
 Confirme que Codex e Claude Code CLI abriram e estao autenticados no Windows e no WSL.
-O bootstrap instala somente a extensao WSL do VS Code; os agentes ficam disponiveis pelos CLIs.
+O bootstrap instala as extensoes Codex e Claude Code no VS Code do Windows e na extensao remota do WSL,
+para que os CLIs possam receber contexto do editor, como o arquivo ativo e o trecho selecionado.
 O bundle instala os perfis do Codex no Windows e WSL e o perfil do Claude Code no WSL, incluindo as regras de Git Flow.
 Confira https://github.com/guilhermehpmoraes/skills-bundle e confirme para instalar.
 "@
@@ -656,6 +657,22 @@ Confira https://github.com/guilhermehpmoraes/skills-bundle e confirme para insta
         if ((Split-Path -Parent $resolvedCheckout) -eq $tempRoot -and $resolvedCheckout -eq $checkout) {
             Remove-Item -LiteralPath $resolvedCheckout -Recurse -Force
         }
+    }
+}
+
+function Install-VsCodeAgentExtensions {
+    $distribution = [string]$Config.Wsl.Distribution
+    $code = Get-Command code.cmd -ErrorAction SilentlyContinue
+    $codePath = if ($code) { $code.Source } else {
+        @("$env:LOCALAPPDATA\Programs\Microsoft VS Code\bin\code.cmd", "$env:ProgramFiles\Microsoft VS Code\bin\code.cmd") |
+            Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    }
+    if (-not $codePath) { throw 'VS Code nao encontrado. Conclua a instalacao na fase Apps.' }
+
+    foreach ($extensionId in @('openai.chatgpt', 'anthropic.claude-code')) {
+        Write-Info "Instalando a extensao $extensionId no VS Code do Windows e no WSL..."
+        Invoke-Native $codePath @('--install-extension', $extensionId)
+        Invoke-Native $codePath @('--remote', "wsl+$distribution", '--install-extension', $extensionId)
     }
 }
 
@@ -1301,6 +1318,7 @@ if (Test-Phase 'WSL') {
     }
     Invoke-Step 'wsl.coding-agent-clis' 'Instalar Codex CLI e Claude Code CLI no Windows e WSL' { Install-CodingAgentClis }
     Invoke-Step 'wsl.skills-bundle-cli' 'Instalar skills do Codex e Claude Code' { Install-CodexSkillsBundle }
+    Invoke-Step 'wsl.vscode-agent-extensions' 'Instalar integracoes de IDE do Codex e Claude Code no VS Code e WSL' { Install-VsCodeAgentExtensions }
 }
 
 if (Test-Phase 'Final') {
