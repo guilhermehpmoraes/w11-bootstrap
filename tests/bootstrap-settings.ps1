@@ -26,9 +26,9 @@ function Write-Title([string]$Text) {}
 
 $failures = 0
 foreach ($testCase in @(
-    @{ Languages = @('pt-BR', 'en-US'); ExpectedLanguages = 'pt-BR,en-US'; Tip = '0416:00020409' }
+    @{ Languages = @('pt-BR', 'en-US'); ExpectedLanguages = 'pt-BR'; Tip = '0416:00020409' }
     @{ Languages = @('en-US'); ExpectedLanguages = 'en-US'; Tip = '0409:00020409' }
-    @{ Languages = @('fr-FR'); ExpectedLanguages = 'fr-FR,en-US'; Tip = '0409:00020409' }
+    @{ Languages = @('fr-FR'); ExpectedLanguages = 'en-US'; Tip = '0409:00020409' }
 )) {
     try {
         $script:languages = New-WinUserLanguageList $testCase.Languages[0]
@@ -37,7 +37,7 @@ foreach ($testCase in @(
         if (-not (Get-Command Set-InternationalKeyboard -ErrorAction SilentlyContinue)) { throw 'International keyboard setup is missing.' }
         Set-InternationalKeyboard
         Set-InternationalKeyboard
-        Assert-Equal (($script:languages.LanguageTag) -join ',') $testCase.ExpectedLanguages 'Preferred languages changed'
+        Assert-Equal (($script:languages.LanguageTag) -join ',') $testCase.ExpectedLanguages 'Only the target preferred language should remain'
         Assert-Equal (($script:languages.InputMethodTips) -join ',') $testCase.Tip 'US International must be the only keyboard'
         Assert-Equal $script:defaultTip $testCase.Tip 'US International must be the default keyboard'
         Write-Host "PASS: keyboard for $($testCase.ExpectedLanguages)"

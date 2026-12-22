@@ -45,7 +45,7 @@ O perfil de trabalho pede uma confirmacao adicional de que a politica da empresa
 
 ### Teclado US International
 
-Na fase `Preflight`, os dois perfis configuram o teclado **US International (Estados Unidos Internacional)** como padrao e removem os outros layouts da conta atual. Os idiomas preferidos do Windows sao preservados. Saia e entre novamente na sessao para aplicar a mudanca nos aplicativos abertos. A etapa tambem fica disponivel ao retomar um bootstrap anterior.
+Na fase `Preflight`, os dois perfis configuram o teclado **US International (Estados Unidos Internacional)** como padrao e deixam somente um idioma preferido: `pt-BR`, se ja estiver na lista, ou `en-US` como alternativa. Isso evita que o Windows restaure layouts padrao de outros idiomas. O layout vale para os teclados externos e embutidos; nao ha uma configuracao separada por teclado fisico. Saia e entre novamente na sessao para aplicar a mudanca nos aplicativos abertos. A etapa tambem fica disponivel ao retomar um bootstrap anterior.
 
 ### DNS da Cloudflare
 

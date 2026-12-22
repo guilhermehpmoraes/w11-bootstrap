@@ -131,25 +131,42 @@ function Test-ProfileFeature([string] $Name) {
 }
 
 function Set-InternationalKeyboard {
-    $languages = Get-WinUserLanguageList
-    $targetLanguage = $languages | Where-Object LanguageTag -in @('pt-BR', 'en-US') | Select-Object -First 1
+    $currentLanguages = Get-WinUserLanguageList
+    $targetLanguage = $currentLanguages | Where-Object LanguageTag -eq 'pt-BR' | Select-Object -First 1
     if (-not $targetLanguage) {
-        $languages.Add('en-US')
-        $targetLanguage = $languages[-1]
+        $targetLanguage = $currentLanguages | Where-Object LanguageTag -eq 'en-US' | Select-Object -First 1
     }
+    $targetLanguageTag = if ($targetLanguage) { $targetLanguage.LanguageTag } else { 'en-US' }
 
+    # Windows restores a language's default layout when that language has no input methods.
+    # Keep one preferred language so it cannot add a second layout back.
+    Write-Info "O Windows associa layouts aos idiomas; a lista de idiomas preferidos sera reduzida a $targetLanguageTag para manter um unico teclado."
+    $languages = New-WinUserLanguageList -Language $targetLanguageTag
+    $targetLanguage = $languages[0]
     $inputTip = if ($targetLanguage.LanguageTag -eq 'pt-BR') { '0416:00020409' } else { '0409:00020409' }
-    foreach ($language in $languages) {
-        $language.InputMethodTips.Clear()
-    }
+    $targetLanguage.InputMethodTips.Clear()
     $targetLanguage.InputMethodTips.Add($inputTip)
     Set-WinUserLanguageList -LanguageList $languages -Force
     Set-WinDefaultInputMethodOverride -InputTip $inputTip
 
-    $configured = @((Get-WinUserLanguageList).InputMethodTips)
+    $configuredLanguages = Get-WinUserLanguageList
+    $configured = @(
+        foreach ($language in $configuredLanguages) {
+            foreach ($tip in $language.InputMethodTips) {
+                [string]$tip
+            }
+        }
+    )
     $default = Get-WinDefaultInputMethodOverride
-    if ($configured.Count -ne 1 -or $configured[0] -ne $inputTip -or -not $default -or $default.InputMethodTip -ne $inputTip) {
-        throw 'Nao consegui confirmar o US International como unico teclado padrao.'
+    $configuredTags = @($configuredLanguages | ForEach-Object { $_.LanguageTag })
+    if ($configuredLanguages.Count -ne 1 -or $configuredTags[0] -ne $targetLanguageTag -or $configured.Count -ne 1 -or $configured[0] -ne $inputTip -or -not $default -or $default.InputMethodTip -ne $inputTip) {
+        $configuredSummary = @(
+            foreach ($language in $configuredLanguages) {
+                '{0}=[{1}]' -f $language.LanguageTag, (@($language.InputMethodTips) -join ',')
+            }
+        ) -join '; '
+        $defaultTip = if ($default) { $default.InputMethodTip } else { '(nenhum)' }
+        throw "Nao consegui confirmar o US International como unico teclado. Configurado: $configuredSummary; padrao: $defaultTip."
     }
     Write-Ok 'Teclado US International configurado. Saia e entre novamente no Windows para aplicar a mudanca em aplicativos abertos.'
 }
