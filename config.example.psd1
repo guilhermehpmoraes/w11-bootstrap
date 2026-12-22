@@ -37,7 +37,7 @@
                 @{ Name = 'WinRAR';                Id = 'RARLab.WinRAR';              Login = $false }
                 @{ Name = 'Bitwarden';        Id = 'Bitwarden.Bitwarden';        Login = $true  }
                 @{ Name = 'Microsoft Edge';   Id = 'Microsoft.Edge';             Login = $true  }
-                @{ Name = 'DBeaver';          Id = 'dbeaver.dbeaver';            Login = $false }
+                @{ Name = 'DBeaver';          Id = 'DBeaver.DBeaver.Community'; Login = $false }
                 @{ Name = 'Postman';          Id = 'Postman.Postman';            Login = $false }
                 @{ Name = 'WhatsApp';              Id = '9NKSQGP7F2NH';                Source = 'msstore'; Login = $true  }
                 @{ Name = 'Google Remote Desktop';                                  Login = $false }
@@ -86,7 +86,7 @@
                 @{ Name = 'WinRAR';                Id = 'RARLab.WinRAR';              Login = $false }
                 @{ Name = 'Bitwarden';        Id = 'Bitwarden.Bitwarden';        Login = $true  }
                 @{ Name = 'Microsoft Edge';   Id = 'Microsoft.Edge';             Login = $true  }
-                @{ Name = 'DBeaver';          Id = 'dbeaver.dbeaver';            Login = $false }
+                @{ Name = 'DBeaver';          Id = 'DBeaver.DBeaver.Community'; Login = $false }
                 @{ Name = 'Postman';          Id = 'Postman.Postman';            Login = $false }
                 @{ Name = 'WhatsApp';              Id = '9NKSQGP7F2NH';                Source = 'msstore'; Login = $true  }
                 @{ Name = 'Google Remote Desktop';                                  Login = $false }
