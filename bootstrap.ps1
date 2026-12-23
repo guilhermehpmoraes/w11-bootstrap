@@ -669,6 +669,36 @@ function Configure-WslUserEnvironment {
     Invoke-Native wsl.exe @('--terminate', $distribution)
 }
 
+function Enable-WindowsClaudeAutoMemory {
+    $settingsPath = Join-Path $HOME '.claude\settings.json'
+    $settingsDirectory = Split-Path -Parent $settingsPath
+    if (-not (Test-Path -LiteralPath $settingsDirectory -PathType Container)) {
+        New-Item -ItemType Directory -Path $settingsDirectory -Force | Out-Null
+    }
+
+    if (Test-Path -LiteralPath $settingsPath -PathType Leaf) {
+        $settings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+        if ($null -eq $settings -or $settings -isnot [pscustomobject]) {
+            throw 'O settings.json do Claude Code precisa conter um objeto JSON.'
+        }
+    } else {
+        $settings = [pscustomobject]@{}
+    }
+
+    if ($settings.PSObject.Properties.Name -contains 'autoMemoryEnabled') {
+        $settings.autoMemoryEnabled = $true
+    } else {
+        $settings | Add-Member -NotePropertyName 'autoMemoryEnabled' -NotePropertyValue $true
+    }
+
+    $json = ConvertTo-Json -InputObject $settings -Depth 100
+    [System.IO.File]::WriteAllText($settingsPath, $json + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))
+
+    $verified = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+    if ($verified.autoMemoryEnabled -ne $true) { throw 'Nao foi possivel ativar a memoria nativa do Claude Code no Windows.' }
+    Write-Info 'Memoria nativa do Claude Code ativada no Windows.'
+}
+
 function Install-CodexSkillsBundle {
     $distribution = [string]$Config.Wsl.Distribution
     $username = Assert-WslUsername
@@ -712,6 +742,7 @@ function Install-CodexSkillsBundle {
         Invoke-Native $git.Source @('clone', '--depth', '1', 'https://github.com/guilhermehpmoraes/skills-bundle.git', $checkout)
         $installer = Join-Path $checkout 'install.ps1'
         Invoke-Native powershell.exe @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-Distro', $distribution, '-Claude')
+        Enable-WindowsClaudeAutoMemory
     } finally {
         $resolvedCheckout = (Resolve-Path -LiteralPath $checkout).Path
         if ((Split-Path -Parent $resolvedCheckout) -eq $tempRoot -and $resolvedCheckout -eq $checkout) {
