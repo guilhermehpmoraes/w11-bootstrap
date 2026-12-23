@@ -154,7 +154,7 @@ Para novas personalizacoes, prefira o `config.local.psd1` unico na raiz.
 
 ## WSL, dotfiles e SSH Agent
 
-Os dois perfis usam a imagem oficial `archlinux`, configuram `en_US.UTF-8` e `pt_BR.UTF-8`, criam o usuario, instalam yay e aplicam os pacotes Stow `zsh`, `p10k`, `git` e `ssh`.
+Os dois perfis usam a imagem oficial `archlinux`, configuram `en_US.UTF-8` e `pt_BR.UTF-8`, criam o usuario, instalam yay e aplicam os pacotes Stow `zsh`, `p10k`, `git` e `ssh`. O ambiente tambem instala `postgresql-libs` nos perfis pessoal e de trabalho.
 
 Uma etapa independente instala `github-cli` com `yay` e, se necessario, executa `gh auth login` interativamente para `github.com`. Uma autenticacao existente e mantida; a etapa tambem aparece ao retomar um bootstrap anterior. Para adicionar outra conta, execute `gh auth login` novamente no WSL.
 

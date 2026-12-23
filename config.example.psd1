@@ -28,6 +28,7 @@
                     'ripgrep'
                     'neofetch'
                     'gitflow-cjs'
+                    'postgresql-libs'
                 )
                 PasswordlessPacman = $true
                 ConfigureBitwardenSshBridge = $true
@@ -77,6 +78,7 @@
                     'ripgrep'
                     'neofetch'
                     'gitflow-cjs'
+                    'postgresql-libs'
                 )
                 PasswordlessPacman = $true
                 ConfigureBitwardenSshBridge = $true
